@@ -231,10 +231,10 @@ function draw() {
   if (it.image && it.type === 'typed') {
     const answer = answerText(it) || 'No answer filled in', z = it.zoom;
     app.className = 'stage-wrap ' + S.ph;
-    app.innerHTML = `<div class="stage fit shots${z ? ' zoomed' : ''}${it.text.length > 70 ? ' wordy' : ''}"><header${done ? ' class="gone"' : ''}><h1>${esc(it.text)}</h1></header>
+    app.innerHTML = `<div class="stage fit shots${z ? ' zoomed' : ''}${it.text.length > 70 ? ' wordy' : it.text.length > 36 ? ' lines' : ''}"><header${done ? ' class="gone"' : ''}><h1>${esc(it.text)}</h1></header>
       <div class="frame${z ? ' zoom' : ''}"><img class="a" src="${url(it.image)}" alt="">${done && it.reveal ? `<img class="b" src="${url(it.reveal)}" alt="${esc(answer)}">` : ''}</div>
       ${done ? sticker(answer, it.note) : ''}<div class="strip">${done ? results(it) : clock(it)}</div></div>`;
-    if (z) zoomOut($('.frame .a'), z, done);
+    if (z) zoomOut($('.frame .a'), z, done); else if (done && it.reveal) swap($('.frame'));
     chipClicks(it); return count();
   }
   const pic = done ? media(it.reveal || it.image) : media(it.image);
@@ -261,6 +261,13 @@ async function zoomOut(img, z, done) {
   };
   Object.assign(img.style, at(done ? 1 : 0), { visibility: 'visible' });
   if (done && document.body.classList.contains('fresh') && !matchMedia('(prefers-reduced-motion: reduce)').matches) img.animate(Array.from({ length: 61 }, (_, i) => at((1 - Math.cos(Math.PI * i / 60)) / 2)), { duration: 1700, delay: 150, fill: 'backwards' });
+}
+// An answer picture with another shape takes the place of the question picture instead of fading in over it.
+async function swap(f) {
+  const [a, b] = [$('.a', f), $('.b', f)], shape = i => i.naturalWidth / i.naturalHeight; b.style.visibility = 'hidden';
+  try { await Promise.all([a.decode(), b.decode()]); } catch { /* shown as it is */ }
+  if (Math.abs(shape(a) / shape(b) - 1) > .03) f.classList.add('swap');
+  b.style.visibility = '';
 }
 const sticker = (answer, note) => `<div class="stamp${answer.length > 34 ? ' tiny' : answer.length > 17 ? ' long' : ''}"><b>${esc(answer)}</b>${note ? `<span>${esc(note)}</span>` : ''}</div>`;
 const clock = q => {
