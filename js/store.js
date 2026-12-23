@@ -22,7 +22,7 @@ export function clean(p) {
   const used = new Set(p.items.map(i => Number(i.tag)).filter(Boolean)); let free = 0;
   const tag = i => { if (Number(i.tag)) return Number(i.tag); do free++; while (used.has(free)); return free; };
   return {
-    id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') }, clock: CLOCKS[p.clock] ? p.clock : 'manual', mascot: p.mascot instanceof Blob ? p.mascot : null,
+    id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') }, clock: CLOCKS[p.clock] ? p.clock : 'none', mascot: p.mascot instanceof Blob ? p.mascot : null,
     items: p.items.map(i => {
       const m = Object.fromEntries(MEDIA.map(k => [k, i[k] instanceof Blob ? i[k] : null]));
       const id = text(i.id, 40) || uid();

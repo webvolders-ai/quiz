@@ -20,7 +20,7 @@ The scoreboard appears after the last question of each round. After the last rou
 
 **Points:** a right answer is worth at least 500 points and up to 1000 when it is sent right away. Double points questions are worth twice that.
 
-**Timer:** set it for the whole quiz or per question in Edit quiz: start it yourself, let it start after 3 seconds, or no timer. Without a timer, speed still counts towards the points.
+**Timer:** set it for the whole quiz or per question in Edit quiz: no timer (the default), start it yourself, or let it start after 3 seconds. Without a timer, speed still counts towards the points.
 
 **Character:** add a cut-out picture in Edit quiz and it jumps into the screen when the answer is shown.
 

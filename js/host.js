@@ -109,7 +109,7 @@ function go(i) {
     else if (S.res[it.id]?.done) S.ph = 'reveal';
     else {
       S.res[it.id] = { round: (S.res[it.id]?.round || 0) + 1, roster: [], ans: {} }; const c = clockOf(it);
-      if (c === 'none') return ask();
+      if (c === 'none' && !it.audio) return ask();
       S.ph = 'ready'; if (c === 'auto') readyTimer = setTimeout(() => S?.ph === 'ready' && ask(), FRESH);
     }
   }
@@ -213,7 +213,7 @@ function draw() {
 const clock = q => {
   const run = S.ph === 'open' && S.ends, dbl = q.double ? '<b class="dbl">Double points</b>' : '';
   const left = S.ph === 'closed' ? `<b class="wide">${S.all ? 'All answers are in' : "Time's up"}</b>` : S.ph === 'ready' ? `<b class="wide">Get ready</b>` : run ? `<div id="yarn"><i style="width:${Math.max(0, S.ends - Date.now()) / (S.ends - S.began) * 100}%"></i></div><b id="left">${Math.max(0, Math.ceil((S.ends - Date.now()) / 1000))}</b>` : '<b class="wide">Take your time</b>';
-  return `<div class="time">${left}${dbl}${S.ph === 'ready' ? `<span id="count">${q.time} seconds</span>` : '<span id="count"></span>'}</div>`;
+  return `<div class="time">${left}${dbl}${S.ph === 'ready' ? clockOf(q) === 'none' ? '' : `<span id="count">${q.time} seconds</span>` : '<span id="count"></span>'}</div>`;
 };
 function chipClicks(it) {
   $$('.chip').forEach(b => b.onclick = () => { const r = S.res[it.id], j = judge(it); (r.over ||= {})[b.dataset.id] = !j.by[b.dataset.id].ok; show(); });
@@ -252,7 +252,7 @@ function podium() {
 /* ---------- quizmaster controls ---------- */
 function controls() {
   const it = item(), ph = S.ph;
-  const label = { lobby: 'Start quiz', slide: 'Next', ready: it?.audio ? 'Play song and start timer' : 'Start timer', open: 'Show answer', closed: 'Show answer', reveal: ph === 'reveal' && roundEnds(it) ? 'Scoreboard' : 'Next', board: 'Next', end: S.step < order().length ? `Show number ${order()[S.step] + 1}` : S.step === order().length ? 'All teams' : '' }[ph];
+  const label = { lobby: 'Start quiz', slide: 'Next', ready: it?.audio ? clockOf(it) === 'none' ? 'Play song' : 'Play song and start timer' : 'Start timer', open: 'Show answer', closed: 'Show answer', reveal: ph === 'reveal' && roundEnds(it) ? 'Scoreboard' : 'Next', board: 'Next', end: S.step < order().length ? `Show number ${order()[S.step] + 1}` : S.step === order().length ? 'All teams' : '' }[ph];
   bar.innerHTML = `<button id="b-back" ${['lobby', 'open', 'closed'].includes(ph) ? 'disabled' : ''}>Back</button>${label ? `<button id="b-next" class="main">${label}</button>` : ''}
     ${it?.audio && ['open', 'closed', 'reveal'].includes(ph) ? '<button id="b-play">Play song</button>' : ''}${ph === 'open' && S.ends ? '<button id="b-more">10 more seconds</button>' : ''}${ph === 'reveal' ? '<button id="b-again">Ask again</button>' : ''}
     <span class="gap"></span><span id="online" class="${online ? '' : 'off'}">${online ? 'Online' : 'No connection'}</span><span class="room">${S.room}</span>
