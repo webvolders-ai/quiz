@@ -17,7 +17,8 @@ const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createOb
 const clockOf = q => q.clock || pack.clock;
 // A right answer is worth 500 points, plus up to 300 for speed, measured against the timer.
 // Without a timer that is a full minute, so a few seconds of typing hardly matter.
-const span = q => (clockOf(q) === 'none' ? 60 : q.time) * 1000;
+const timed = q => ['manual', 'auto'].includes(clockOf(q));
+const span = q => (timed(q) ? q.time : 60) * 1000;
 const worth = (q, ms) => q.practice ? 0 : Math.round((q.double ? 2 : 1) * (500 + 300 * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)))));
 const after = q => { const l = counted(); return l[l.indexOf(q) + 1]; };
 // The scoreboard comes after the last question of a round. After the very last round the podium follows.
@@ -123,7 +124,7 @@ function go(i) {
 function stopTimers() { clearTimeout(readyTimer); clearTimeout(closeTimer); clearInterval(tickTimer); }
 function ask() {
   stopTimers(); const q = item(), r = S.res[q.id];
-  r.roster = Object.keys(S.teams); S.all = false; S.ph = 'open'; S.began = Date.now(); S.ends = clockOf(q) === 'none' ? 0 : S.began + q.time * 1000;
+  r.roster = Object.keys(S.teams); S.all = false; S.ph = 'open'; S.began = Date.now(); S.ends = timed(q) ? S.began + q.time * 1000 : 0;
   show(); if (q.audio) playClip(); tick();
 }
 function tick() {
@@ -201,13 +202,21 @@ function draw() {
   if (own) {
     const back = (done ? it.stripA : it.stripQ) || pack.theme.bg;
     app.className = 'stage-wrap ' + S.ph;
-    const answer = answerText(it) || 'No answer filled in', stamp = done && !it.slideA ? `<div class="stamp${answer.length > 34 ? ' tiny' : answer.length > 17 ? ' long' : ''}"><b>${esc(answer)}</b>${it.note ? `<span>${esc(it.note)}</span>` : ''}</div>` : '';
+    const answer = answerText(it) || 'No answer filled in', stamp = done && !it.slideA ? sticker(answer, it.note) : '';
     document.body.style.background = it.cover ? '' : back;
     app.innerHTML = `<div class="stage ${it.cover ? 'cover' : 'fit'}" style="background:${back}"><img src="${url(own)}" alt="${esc(done ? answer : it.text)}">${stamp}<div class="strip" style="background:${back};color:${ink(back)}">${done ? results(it) : clock(it)}</div></div>`;
     chipClicks(it); return count();
   }
+  if (it.image && it.type === 'typed') {
+    const answer = answerText(it) || 'No answer filled in', z = it.zoom, near = z ? `scale(${z[2]}) translate(${(.5 - z[0]) * 100}%, ${(.5 - z[1]) * 100}%)` : '';
+    app.className = 'stage-wrap ' + S.ph;
+    app.innerHTML = `<div class="stage fit shots${it.text.length > 70 ? ' wordy' : ''}"><header${done ? ' class="gone"' : ''}><h1>${esc(it.text)}</h1></header>
+      <div class="frame${z ? ' zoom' : ''}" style="--near:${near || 'none'}"><img class="a" src="${url(it.image)}" alt="">${done && it.reveal ? `<img class="b" src="${url(it.reveal)}" alt="${esc(answer)}">` : ''}</div>
+      ${done ? sticker(answer, it.note) : ''}<div class="strip">${done ? results(it) : clock(it)}</div></div>`;
+    chipClicks(it); return count();
+  }
   const pic = done ? media(it.reveal || it.image) : media(it.image);
-  app.className = 'question ' + S.ph + (pic ? ' pic' : '');
+  app.className = 'question ' + S.ph + (pic ? ' pic' : '') + (it.text.length > 90 && !done ? ' wordy' : '');
   let low = '';
   if (it.type === 'choice') low = `<div class="opts">${opts(it).map((o, i) => `<div class="opt o${i}${done ? o.i === it.correct ? ' right' : ' dim' : ''}">${S.ph === 'ready' ? '' : esc(o.t)}</div>`).join('')}</div>`;
   if (done) low += results(it);
@@ -217,10 +226,11 @@ function draw() {
   chipClicks(it);
   count();
 }
+const sticker = (answer, note) => `<div class="stamp${answer.length > 34 ? ' tiny' : answer.length > 17 ? ' long' : ''}"><b>${esc(answer)}</b>${note ? `<span>${esc(note)}</span>` : ''}</div>`;
 const clock = q => {
   const run = S.ph === 'open' && S.ends, dbl = q.double ? '<b class="dbl">Double points</b>' : '';
   const left = S.ph === 'closed' ? `<b class="wide">${S.all ? 'All answers are in' : "Time's up"}</b>` : S.ph === 'ready' ? `<b class="wide">Get ready</b>` : run ? `<div id="yarn"><i style="width:${Math.max(0, S.ends - Date.now()) / (S.ends - S.began) * 100}%"></i></div><b id="left">${Math.max(0, Math.ceil((S.ends - Date.now()) / 1000))}</b>` : '<b class="wide">Take your time</b>';
-  return `<div class="time">${left}${dbl}${S.ph === 'ready' ? clockOf(q) === 'none' ? '' : `<span id="count">${q.time} seconds</span>` : '<span id="count"></span>'}</div>`;
+  return `<div class="time">${left}${dbl}${S.ph === 'ready' ? !timed(q) ? '' : `<span id="count">${q.time} seconds</span>` : '<span id="count"></span>'}</div>`;
 };
 function chipClicks(it) {
   $$('.chip').forEach(b => b.onclick = () => { const r = S.res[it.id], j = judge(it); (r.over ||= {})[b.dataset.id] = !j.by[b.dataset.id].ok; show(); });
@@ -263,7 +273,7 @@ function podium() {
 /* ---------- quizmaster controls ---------- */
 function controls() {
   const it = item(), ph = S.ph;
-  const label = { lobby: 'Start quiz', slide: 'Next', ready: it?.audio ? clockOf(it) === 'none' ? 'Play song' : 'Play song and start timer' : 'Start timer', open: 'Show answer', closed: 'Show answer', reveal: ph === 'reveal' && roundEnds(it) ? 'Scoreboard' : 'Next', board: 'Next', end: S.step < order().length ? `Show number ${order()[S.step] + 1}` : S.step === order().length ? 'All teams' : '' }[ph];
+  const label = { lobby: 'Start quiz', slide: 'Next', ready: it?.kind !== 'question' ? '' : it.audio ? timed(it) ? 'Play song and start timer' : 'Play song' : timed(it) ? 'Start timer' : 'Open question', open: 'Show answer', closed: 'Show answer', reveal: ph === 'reveal' && roundEnds(it) ? 'Scoreboard' : 'Next', board: 'Next', end: S.step < order().length ? `Show number ${order()[S.step] + 1}` : S.step === order().length ? 'All teams' : '' }[ph];
   bar.innerHTML = `<button id="b-back" ${['lobby', 'open', 'closed'].includes(ph) ? 'disabled' : ''}>Back</button>${label ? `<button id="b-next" class="main">${label}</button>` : ''}
     ${it?.audio && ['open', 'closed', 'reveal'].includes(ph) ? '<button id="b-play">Play song</button>' : ''}${ph === 'open' && S.ends ? '<button id="b-more">10 more seconds</button>' : ''}${ph === 'reveal' ? '<button id="b-again">Ask again</button>' : ''}
     <span class="gap"></span><span id="online" class="${online ? '' : 'off'}">${online ? 'Online' : 'No connection'}</span><span class="room">${S.room}</span>

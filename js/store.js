@@ -15,7 +15,7 @@ const run = async (mode, f) => {
 export const loadPack = () => run('readonly', s => s.get('pack')).catch(() => null);
 export const savePack = p => run('readwrite', s => s.put(p, 'pack'));
 
-export const CLOCKS = { manual: 'I start the timer', auto: 'Timer starts after 3 seconds', none: 'No timer' };
+export const CLOCKS = { manual: 'I start the timer', auto: 'Timer starts after 3 seconds', none: 'No timer', click: 'No timer, but I open the question' };
 const text = (v, n = 400) => String(v ?? '').slice(0, n);
 export function clean(p) {
   if (!p || !Array.isArray(p.items)) throw new Error('This is not a quiz file.');
@@ -27,7 +27,7 @@ export function clean(p) {
       const m = Object.fromEntries(MEDIA.map(k => [k, i[k] instanceof Blob ? i[k] : null]));
       const id = text(i.id, 40) || uid();
       if (i.kind === 'slide') return { id, kind: 'slide', title: text(i.title, 120), sub: text(i.sub), list: (i.list || []).map(x => text(x)), numbered: !!i.numbered, image: m.image, video: m.video, page: m.page, strip: color(i.strip, ''), box: Array.isArray(i.box) && i.box.length === 4 ? i.box.map(n => Math.min(1, Math.max(0, Number(n) || 0))) : null };
-      return { id, kind: 'question', tag: tag(i), text: text(i.text), type: i.type === 'choice' ? 'choice' : 'typed', options: [0, 1, 2, 3].map(k => text(i.options?.[k], 120)), correct: Number(i.correct) || 0, accept: (i.accept || []).map(x => text(x, 80)), strict: !!i.strict, time: Math.min(300, Math.max(5, Number(i.time) || 20)), double: !!i.double, practice: !!i.practice, cover: !!i.cover, round: text(i.round, 60), clock: CLOCKS[i.clock] ? i.clock : '', note: text(i.note), start: Math.max(0, Number(i.start) || 0), length: Math.max(0, Number(i.length) || 0), image: m.image, reveal: m.reveal, audio: m.audio, slideQ: m.slideQ, slideA: m.slideA, stripQ: color(i.stripQ, ''), stripA: color(i.stripA, '') };
+      return { id, kind: 'question', tag: tag(i), text: text(i.text), type: i.type === 'choice' ? 'choice' : 'typed', options: [0, 1, 2, 3].map(k => text(i.options?.[k], 120)), correct: Number(i.correct) || 0, accept: (i.accept || []).map(x => text(x, 80)), strict: !!i.strict, time: Math.min(300, Math.max(5, Number(i.time) || 20)), double: !!i.double, practice: !!i.practice, cover: !!i.cover, zoom: Array.isArray(i.zoom) && i.zoom.length === 3 && i.zoom[2] > 1 ? i.zoom.map(Number) : null, round: text(i.round, 60), clock: CLOCKS[i.clock] ? i.clock : '', note: text(i.note), start: Math.max(0, Number(i.start) || 0), length: Math.max(0, Number(i.length) || 0), image: m.image, reveal: m.reveal, audio: m.audio, slideQ: m.slideQ, slideA: m.slideA, stripQ: color(i.stripQ, ''), stripA: color(i.stripA, '') };
     }),
   };
 }
