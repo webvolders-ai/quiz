@@ -14,6 +14,10 @@ const item = () => pack.items[S.pos];
 const questions = () => pack.items.filter(i => i.kind === 'question');
 const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b); };
 const clockOf = q => q.clock || pack.clock;
+// Same formula as Kahoot: half of the points depend on speed, measured against the timer.
+// Without a timer that is a full minute, so a few seconds of typing hardly matter.
+const span = q => (clockOf(q) === 'none' ? 60 : q.time) * 1000;
+const worth = (q, ms) => Math.round(1000 * (q.double ? 2 : 1) * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)) / 2));
 const after = q => { const l = questions(); return l[l.indexOf(q) + 1]; };
 // The scoreboard comes after the last question of a round. After the very last round the podium follows.
 const roundEnds = q => { const n = after(q); return !!n && n.round !== q.round; };
@@ -43,7 +47,7 @@ function judge(q) {
   for (const id of r.roster) {
     if (!S.teams[id]) continue;
     const a = r.ans[id], ok = r.over?.[id] ?? (a ? isCorrect(q, a.v) : false);
-    const pts = !ok ? 0 : Math.round(1000 * (q.double ? 2 : 1) * (1 - Math.min(1, (a?.ms ?? q.time * 1000) / (q.time * 1000)) / 2));
+    const pts = !ok ? 0 : worth(q, a?.ms ?? Infinity);
     by[id] = { ok, pts, v: a ? a.v : null };
   }
   const l = Object.values(by); return { by, all: l.length > 0 && l.every(x => x.ok) };
@@ -87,7 +91,7 @@ async function onMessage(m) {
     if (!q || q.id !== m.q || r.round !== m.round || !S.teams[m.id] || r.ans[m.id]) return;
     const v = q.type === 'choice' ? Number(m.v) : String(m.v ?? '').trim().slice(0, 60);
     if (q.type === 'choice' ? !opts(q).some(o => o.i === v) : !v) return;
-    r.ans[m.id] = { v, ms: Math.min(q.time * 1000, Math.max(0, Date.now() - S.began)) };
+    r.ans[m.id] = { v, ms: Math.max(0, Date.now() - S.began) };
     if (!r.roster.includes(m.id)) r.roster.push(m.id);
     save(); cast(); count();
     if (S.ph === 'open' && r.roster.every(id => r.ans[id] || !S.teams[id])) S.all = true, close();
@@ -223,15 +227,19 @@ function results(q) {
   if (!l.length) return '<p class="line">No teams played this question.</p>';
   const losers = l.filter(([, x]) => !x.ok).length;
   const line = !pack.shots ? '' : j.all ? (pack.host ? `Everyone was right. ${pack.host} takes a shot!` : 'Everyone was right!') : losers === l.length ? 'Nobody got it. Shots for everyone!' : losers === 1 ? '1 team takes a shot' : `${losers} teams take a shot`;
+  // With a lot of teams, the ones that drink come first and the rest is counted.
+  const show = l.length > 12 ? [...l].sort((a, b) => a[1].ok - b[1].ok).slice(0, 11) : l, more = l.length - show.length;
   const said = x => x.v === null ? 'No answer' : q.type === 'choice' ? q.options[x.v] : x.v;
-  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${l.map(([id, x], i) => `<button class="chip ${x.ok ? 'ok' : 'no'}" style="--i:${i}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(said(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}</div>`;
+  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${show.map(([id, x], i) => `<button class="chip ${x.ok ? 'ok' : 'no'}" style="--i:${i}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(said(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}${more ? `<span class="rest">and ${more} more</span>` : ''}</div>`;
 }
+// Any number of teams has to fit on the screen: more columns first, then smaller text.
+const fit = (n, one, two, room) => { const c = n <= one ? 1 : n <= two ? 2 : 3; return `style="columns:${c};--f:${(room / Math.ceil(n / c) / 2).toFixed(2)}"`; };
 const joinUrl = () => { const u = new URL('index.html', location.href); u.search = '?r=' + S.room; const b = new URLSearchParams(location.search).get('broker'); if (b) u.searchParams.set('broker', b); return u.href; };
 function lobby() { app.className = 'lobby';
   const qr = window.qrcode(0, 'M'); qr.addData(joinUrl()); qr.make();
   const t = Object.values(S.teams), todo = questions().filter(q => !isReady(q)).length;
   app.innerHTML = `<section class="join"><h1>${esc(pack.title)}</h1><div class="qr">${qr.createSvgTag({ scalable: true, margin: 0 })}</div><p>Scan to join, or go to <b>${esc(new URL('.', location.href).href.replace(/^https?:\/\/|\/$/g, ''))}</b></p><p class="code">${S.room}</p></section>
-    <section class="teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul class="${t.length > 8 ? 'two' : ''}">${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
+    <section class="teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul ${fit(t.length, 8, 18, 36)}>${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
 }
 function board() { app.className = 'board'; const { list, host } = standings(), q = item(), won = {};
   for (const x of questions()) if (x.round === q.round) { const j = judge(x); for (const id in j?.by) won[id] = (won[id] || 0) + j.by[id].pts; }
@@ -239,7 +247,7 @@ function board() { app.className = 'board'; const { list, host } = standings(), 
 }
 const shots = n => `${n} ${n === 1 ? 'shot' : 'shots'}`;
 const drinks = n => pack.shots && pack.host && n ? `<p class="sub">${esc(pack.host)} took ${shots(n)}</p>` : '';
-const rows = (l, won) => l.length ? `<ol class="rank ${l.length > 7 ? 'two' : ''}">${l.map((t, i) => `<li style="--i:${l.length - i}"><i>${t.rank}</i><b>${esc(t.name)}</b><span>${[won && `+${won[t.id] || 0} this round`, pack.shots && shots(t.shots)].filter(Boolean).join(', ')}</span><em>${t.score}</em></li>`).join('')}</ol>` : '<p>No teams yet.</p>';
+const rows = (l, won) => l.length ? `<ol class="rank${l.length > 7 ? ' small' : ''}" ${fit(l.length, 7, 20, 34)}>${l.map((t, i) => `<li style="--i:${l.length - i}"><i>${t.rank}</i><b>${esc(t.name)}</b><span>${[won && l.length <= 14 && `+${won[t.id] || 0} this round`, pack.shots && shots(t.shots)].filter(Boolean).join(', ')}</span><em>${t.score}</em></li>`).join('')}</ol>` : '<p>No teams yet.</p>';
 function podium() {
   const { list, host } = standings(), o = order(), n = S.step;
   if (n > o.length) { app.className = 'board'; app.innerHTML = `<section><h1>Final scores</h1>${rows(list)}${drinks(host)}</section>`; return; }
