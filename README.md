@@ -18,9 +18,9 @@ If the laptop refreshes, the quiz continues where it was. Phones reconnect by th
 
 The scoreboard appears after the last question of each round. After the last round comes the top 3, one click at a time, and then all teams.
 
-**Points:** a right answer is worth at least 500 points and up to 1000 when it is sent right away. Double points questions are worth twice that.
+**Points:** a right answer is worth at least 500 points and up to 800 when it is sent right away. Double points questions are worth twice that.
 
-**Timer:** set it for the whole quiz or per question in Edit quiz: no timer (the default), start it yourself, or let it start after 3 seconds. Points use the same formula as Kahoot. Without a timer they go from 1000 to 500 in one minute.
+**Timer:** set it for the whole quiz or per question in Edit quiz: no timer (the default), start it yourself, or let it start after 3 seconds. Points then go from 800 to 500 in one minute.
 
 **Character:** add a cut-out picture in Edit quiz and it jumps into the screen when the answer is shown.
 

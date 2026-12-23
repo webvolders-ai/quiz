@@ -14,10 +14,10 @@ const item = () => pack.items[S.pos];
 const questions = () => pack.items.filter(i => i.kind === 'question');
 const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b); };
 const clockOf = q => q.clock || pack.clock;
-// Same formula as Kahoot: half of the points depend on speed, measured against the timer.
+// A right answer is worth 500 points, plus up to 300 for speed, measured against the timer.
 // Without a timer that is a full minute, so a few seconds of typing hardly matter.
 const span = q => (clockOf(q) === 'none' ? 60 : q.time) * 1000;
-const worth = (q, ms) => Math.round(1000 * (q.double ? 2 : 1) * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)) / 2));
+const worth = (q, ms) => Math.round((q.double ? 2 : 1) * (500 + 300 * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)))));
 const after = q => { const l = questions(); return l[l.indexOf(q) + 1]; };
 // The scoreboard comes after the last question of a round. After the very last round the podium follows.
 const roundEnds = q => { const n = after(q); return !!n && n.round !== q.round; };
