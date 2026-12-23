@@ -344,16 +344,18 @@ async function slidesFile(file) {
 }
 function home() {
   bar.hidden = true; document.body.dataset.ph = 'home'; theme(pack?.theme || { bg: '#ffffff', accent: '#c8102e' }); document.body.classList.remove('idle'); app.className = 'home';
+  let old = store.get('quiz-session'); if (!pack || old?.pack !== pack.id || !old.room) old = null;
+  const at = old && pack.items[old.pos], where = !old ? '' : old.ph === 'lobby' ? 'in the lobby' : old.ph === 'end' ? 'at the top 3' : at?.kind === 'question' ? at.practice ? 'at the practice round' : `at question ${counted().indexOf(at) + 1}` : `at slide ${old.pos + 1}`, crew = old ? Object.keys(old.teams || {}).length : 0;
   const n = pack && counted().length, todo = pack && questions().filter(q => !isReady(q)).length;
   app.innerHTML = `<section>${pack ? `<h1>${esc(pack.title)}</h1><p class="sub">${n} ${n === 1 ? 'question' : 'questions'}${todo ? `, ${todo} still without an answer` : ''}</p>
-      <div class="row"><button class="btn big" id="go">Open the lobby</button><label class="btn plain">Load slides (PDF)<input type="file" id="pdf" accept="application/pdf,.pdf"></label><button class="btn plain" id="ed">Edit quiz</button><button class="btn plain" id="dl">Save quiz file</button>`
+      ${old ? `<p class="sub">You stopped ${where}, with ${crew} ${crew === 1 ? 'team' : 'teams'}.</p><div class="row"><button class="btn big" id="go">Start from the beginning</button><button class="btn plain big" id="cont">Continue where you stopped</button></div>` : ''}
+      <div class="row">${old ? '' : '<button class="btn big" id="go">Open the lobby</button>'}<label class="btn plain">Load slides (PDF)<input type="file" id="pdf" accept="application/pdf,.pdf"></label><button class="btn plain" id="ed">Edit quiz</button><button class="btn plain" id="dl">Save quiz file</button>`
     : '<h1>Quizmaster</h1><p class="sub">Load your quiz file to begin. It stays on this computer.</p><div class="row">'}<label class="btn ${pack ? 'plain' : 'big'}">Load quiz file<input type="file" id="f" accept=".json,application/json"></label>${pack ? '' : '<button class="btn plain" id="new">Make a new quiz</button><button class="btn plain" id="demo">Try the demo</button>'}</div></section>`;
-  const use = async p => { pack = p; await savePack(p); home(); };
+  const use = async p => { store.del('quiz-session'); pack = p; await savePack(p); home(); };
   $('#f').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await use(await importFile(f)); } catch (x) { say(x.message); } };
-  if (pack) { $('#go').onclick = () => live(); $('#ed').onclick = edit; $('#dl').onclick = download; $('#pdf').onchange = async e => { if (e.target.files[0]) { await slidesFile(e.target.files[0]); home(); } }; }
+  if (pack) { $('#go').onclick = () => live(); if (old) $('#cont').onclick = () => live(old); $('#ed').onclick = edit; $('#dl').onclick = download; $('#pdf').onchange = async e => { if (e.target.files[0]) { await slidesFile(e.target.files[0]); home(); } }; }
   else { $('#demo').onclick = () => use(demo()); $('#new').onclick = async () => { await use({ ...demo(), id: roomCode(), title: 'My quiz', items: [] }); edit(); }; }
 }
 (async () => {
-  pack = await loadPack(); const old = store.get('quiz-session');
-  if (pack && old?.pack === pack.id && old.room) live(old); else home();
+  pack = await loadPack(); home();
 })();

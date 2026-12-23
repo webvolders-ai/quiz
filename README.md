@@ -14,7 +14,7 @@ No accounts, no player limit and no question limit. Teams type their answer or c
 3. Use **Next**, the space bar or the arrow keys. **P** plays the song again, **F** is full screen.
 4. When time is up, press **Show answer**. You see every answer. Click a team to change right into wrong or the other way around.
 
-If the laptop refreshes, the quiz continues where it was. Phones reconnect by themselves.
+If the laptop refreshes, press **Continue where you stopped**. Phones reconnect by themselves.
 
 The scoreboard appears after the last question of each round. After the last round comes the top 3, one click at a time, and then all teams.
 
