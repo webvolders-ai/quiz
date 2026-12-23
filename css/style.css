@@ -122,3 +122,20 @@ dialog { border: 0; border-radius: 12px; padding: 28px; background: #fff; color:
 @media (max-width: 820px) { .host #app.edit { position: static; grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 .pal { align-items: center; } .pal img { height: 64px; }
+
+/* ---------- team reveal ---------- */
+.draw { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; text-align: center; gap: calc(var(--u) * 2.4); --row: calc(var(--u) * 9); }
+.draw h1 { font-size: calc(var(--u) * 7); } .draw .sub { font-size: calc(var(--u) * 3); margin: 0; }
+.reels { display: flex; justify-content: center; gap: calc(var(--u) * 2); width: 100%; }
+.reel { position: relative; flex: 0 1 calc(var(--u) * 36); min-width: 0; height: calc(var(--row) * 2); overflow: hidden; border-radius: 14px; background: var(--ac); color: var(--acfg); }
+.reel > div { position: absolute; inset: calc(var(--row) * .5) 0 auto; will-change: transform; }
+.reel p { height: var(--row); display: grid; place-items: center; font-weight: 700; font-size: calc(var(--u) * 5.4); letter-spacing: -.02em; white-space: nowrap; line-height: 1; } .reels[style*="--n:3"] p { font-size: calc(var(--u) * 4.8); } .reels[style*="--n:4"] p, .reels[style*="--n:5"] p, .reels[style*="--n:6"] p { font-size: calc(var(--u) * 2.6); }
+.reel img { height: calc(var(--row) * .98); width: calc(var(--row) * 1.25); object-fit: cover; object-position: 50% 0; }
+.reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--ac), transparent 32% 68%, var(--ac)); pointer-events: none; }
+.reel.stop { animation: land .45s ease-out; } .reel.stop p { visibility: hidden; } .reel.stop p.hit, .reel.stop p:only-child { visibility: visible; } @keyframes land { 35% { transform: scale(1.07); } }
+.lineup { list-style: none; width: 100%; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: calc(var(--u) * 1); }
+.lineup li { min-height: calc(var(--u) * 12); padding: calc(var(--u) * .8) calc(var(--u) * .4); border-radius: 10px; background: var(--tint); display: grid; align-content: start; gap: calc(var(--u) * .2); font-size: calc(var(--u) * 1.9); line-height: 1.25; }
+.lineup i { font-style: normal; font-size: calc(var(--u) * 1.5); opacity: .75; } .lineup b { overflow: hidden; text-overflow: ellipsis; } .lineup li:not(.open) b { font-size: calc(var(--u) * 3.6); opacity: .45; } .lineup .now { animation: pop .5s ease-out both; }
+.crews { list-style: none; align-self: center; grid-row: 2 / 4; display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.6); width: 100%; }
+.crews li { flex: 0 0 calc((100% - (var(--c) - 1) * var(--u) * 1.6) / var(--c)); display: flex; align-items: center; gap: calc(var(--u) * 1.8); padding: calc(var(--u) * 1.4) calc(var(--u) * 2); border-radius: 12px; background: var(--tint); text-align: left; animation: rise .45s calc(var(--i) * 90ms) ease-out both; }
+.crews i { font-style: normal; font-weight: 700; font-size: calc(var(--u) * 5); line-height: 1; color: var(--actext); } .crews p { display: grid; } .crews b { font-size: calc(var(--u) * 2.5); line-height: 1.25; }

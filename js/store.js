@@ -17,12 +17,15 @@ export const savePack = p => run('readwrite', s => s.put(p, 'pack'));
 
 export const CLOCKS = { manual: 'I start the timer', auto: 'Timer starts after 3 seconds', none: 'No timer', click: 'No timer, but I open the question' };
 const text = (v, n = 400) => String(v ?? '').slice(0, n);
+// "Ann, Bob and Carl" on one line is one team.
+export const crews = v => String(v ?? '').split('\n').map(l => l.split(/\s*[,&+]\s*|\s+(?:en|and)\s+/i).map(n => n.trim().slice(0, 24)).filter(Boolean).slice(0, 6)).filter(l => l.length).slice(0, 20);
 export function clean(p) {
   if (!p || !Array.isArray(p.items)) throw new Error('This is not a quiz file.');
   const used = new Set(p.items.map(i => Number(i.tag)).filter(Boolean)); let free = 0;
   const tag = i => { if (Number(i.tag)) return Number(i.tag); do free++; while (used.has(free)); return free; };
   return {
     id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') }, clock: CLOCKS[p.clock] ? p.clock : 'none', mascot: p.mascot instanceof Blob ? p.mascot : null,
+    teams: crews(Array.isArray(p.teams) ? p.teams.map(t => Array.isArray(t) ? t.join(',') : '').join('\n') : ''),
     items: p.items.map(i => {
       const m = Object.fromEntries(MEDIA.map(k => [k, i[k] instanceof Blob ? i[k] : null]));
       const id = text(i.id, 40) || uid();

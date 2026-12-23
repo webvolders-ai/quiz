@@ -22,6 +22,8 @@ The scoreboard appears after the last question of each round. After the last rou
 
 **Timer:** set it for the whole quiz or per question in Edit quiz: no timer (the default), start it yourself, or let it start after 3 seconds. Points then go from 800 to 500 in one minute.
 
+**Teams:** type the teams in Edit quiz, one per line, and they are revealed one by one before the lobby opens.
+
 **Photos:** the photo with the answer appears in exactly the same place as the photo with the question. Or start zoomed in on a photo and zoom out with the answer.
 
 **Practice:** tick this for a question that should not count. No points, no shots.

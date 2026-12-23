@@ -86,7 +86,7 @@ const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th'
 function render() {
   const s = state, t = team(), q = s.q, foot = `<footer class="me"><b>${esc(t.n)}</b><span>${t.s} points</span></footer>`;
   if (s.ph === 'lobby') return put('lobby' + t.n, '', `<section class="card"><h1>You're in</h1><p class="name">${esc(t.n)}</p><p>Your team is on the big screen. The quiz starts soon.</p><div class="points"><p><b>How points work</b></p><div class="scale"><span>Slow<b>500</b></span><i></i><span>Fast<b>800</b></span></div><p>A right answer is always at least 500 points. The faster you send it, the closer you get to 800.</p></div></section>`);
-  if (s.ph === 'slide') return put('slide' + t.s, '', `<section class="card"><h1>Look up</h1><p>Watch the big screen.</p></section>${foot}`);
+  if (s.ph === 'slide' || s.ph === 'teams') return put('slide' + t.s, '', `<section class="card"><h1>Look up</h1><p>Watch the big screen.</p></section>${foot}`);
   if (s.ph === 'ready') return put('ready' + qKey, '', `<section class="card"><p class="k">${count(q)}</p><h1>${esc(q.text)}</h1><p>Get ready. You can answer in a moment.</p></section>${foot}`);
   if (s.ph === 'closed' && !mine) return put('closed' + qKey, '', `<section class="card"><h1>Time's up</h1><p>Watch the big screen.</p></section>${foot}`);
   if (s.ph === 'open' || s.ph === 'closed') {
