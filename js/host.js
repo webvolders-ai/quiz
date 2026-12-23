@@ -145,9 +145,15 @@ function reveal() {
   if (S?.ph !== 'closed') return; stopTimers(); stopAudio(); const q = item(); S.res[q.id].done = true; S.ph = 'reveal'; show(); celebrate(q);
   if (q.audio) playClip(true);
 }
+let freshTimer = 0;
 function celebrate(q) {
-  const l = Object.values(judge(q).by), right = l.filter(x => x.ok).length; if (!l.length) return;
-  document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 1800);
+  const l = Object.values(judge(q).by), right = l.filter(x => x.ok).length, slow = q.zoom && q.image && q.type === 'typed' && !q.slideQ && !q.slideA;
+  document.body.classList.add('fresh'); clearTimeout(freshTimer); freshTimer = setTimeout(() => document.body.classList.remove('fresh'), slow ? 3400 : 1800);
+  if (!l.length) return;
+  if (slow) return setTimeout(() => { if (S?.ph === 'reveal' && item() === q) party(q, l, right); }, 1750); // first the whole photo, then the party
+  party(q, l, right);
+}
+function party(q, l, right) {
   const good = right * 2 >= l.length; mascot(url(pack.mascot), good ? 'happy' : 'sad');
   if (right) confetti({ amount: right === l.length ? 240 : 110, from: [.5, right === l.length ? .4 : .85] });
   if (q.audio) return;
@@ -159,7 +165,7 @@ function next() {
   if (S.ph === 'slide') { if (S.step && S.step < item().list.length) { S.step++; return show(); } return go(S.pos + 1); }
   if (S.ph === 'ready') return ask();
   if (S.ph === 'open' || S.ph === 'closed') return close(true);
-  if (S.ph === 'reveal') { stopAudio(); clearFx(); if (!roundEnds(item())) return go(S.pos + 1); S.ph = 'board'; document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 2200); return show(); }
+  if (S.ph === 'reveal') { stopAudio(); clearFx(); if (!roundEnds(item())) return go(S.pos + 1); S.ph = 'board'; document.body.classList.add('fresh'); clearTimeout(freshTimer); freshTimer = setTimeout(() => document.body.classList.remove('fresh'), 2200); return show(); }
   if (S.ph === 'board') return go(S.pos + 1);
   if (S.ph === 'end' && S.step <= order().length) {
     S.step++; clearFx(); show(); const n = order().length; if (S.step > n) return;
@@ -208,11 +214,12 @@ function draw() {
     chipClicks(it); return count();
   }
   if (it.image && it.type === 'typed') {
-    const answer = answerText(it) || 'No answer filled in', z = it.zoom, near = z ? `scale(${z[2]}) translate(${(.5 - z[0]) * 100}%, ${(.5 - z[1]) * 100}%)` : '';
+    const answer = answerText(it) || 'No answer filled in', z = it.zoom;
     app.className = 'stage-wrap ' + S.ph;
-    app.innerHTML = `<div class="stage fit shots${it.text.length > 70 ? ' wordy' : ''}"><header${done ? ' class="gone"' : ''}><h1>${esc(it.text)}</h1></header>
-      <div class="frame${z ? ' zoom' : ''}" style="--near:${near || 'none'}"><img class="a" src="${url(it.image)}" alt="">${done && it.reveal ? `<img class="b" src="${url(it.reveal)}" alt="${esc(answer)}">` : ''}</div>
+    app.innerHTML = `<div class="stage fit shots${z ? ' zoomed' : ''}${it.text.length > 70 ? ' wordy' : ''}"><header${done ? ' class="gone"' : ''}><h1>${esc(it.text)}</h1></header>
+      <div class="frame${z ? ' zoom' : ''}"><img class="a" src="${url(it.image)}" alt="">${done && it.reveal ? `<img class="b" src="${url(it.reveal)}" alt="${esc(answer)}">` : ''}</div>
       ${done ? sticker(answer, it.note) : ''}<div class="strip">${done ? results(it) : clock(it)}</div></div>`;
+    if (z) zoomOut($('.frame .a'), z, done);
     chipClicks(it); return count();
   }
   const pic = done ? media(it.reveal || it.image) : media(it.image);
@@ -225,6 +232,20 @@ function draw() {
     ${done ? '' : clock(it)}`;
   chipClicks(it);
   count();
+}
+/* The close up fills the room for the photo. With the answer that same piece grows into the whole photo.
+   zoom is [middle x, middle y, scale] or the exact close up as [x, y, width, height], all as parts of the photo. */
+async function zoomOut(img, z, done) {
+  try { await img.decode(); } catch { /* shown as it is */ }
+  if (!img.isConnected) return;
+  const n = 1 / z[2], [x, y, w, h] = z.length === 4 ? z : [Math.min(1 - n, Math.max(0, z[0] - n / 2)), Math.min(1 - n, Math.max(0, z[1] - n / 2)), n, n];
+  const wide = img.naturalWidth / img.naturalHeight || 1, room = 2.36; /* the room is 2.36 times as wide as high */
+  const at = t => {
+    const W = w ** (1 - t), H = h ** (1 - t), X = w < 1 ? x * (1 - W) / (1 - w) : 0, Y = h < 1 ? y * (1 - H) / (1 - h) : 0, s = Math.min(room / (W * wide), 1 / H), p = v => (v * 100).toFixed(3) + '%';
+    return { transform: `scale(${s.toFixed(4)}) translate(${p(.5 - X - W / 2)}, ${p(.5 - Y - H / 2)})`, clipPath: `inset(${p(Y)} ${p(1 - X - W)} ${p(1 - Y - H)} ${p(X)} round ${(8 / s).toFixed(2)}px)` };
+  };
+  Object.assign(img.style, at(done ? 1 : 0), { visibility: 'visible' });
+  if (done && document.body.classList.contains('fresh') && !matchMedia('(prefers-reduced-motion: reduce)').matches) img.animate(Array.from({ length: 61 }, (_, i) => at((1 - Math.cos(Math.PI * i / 60)) / 2)), { duration: 1700, delay: 150, fill: 'backwards' });
 }
 const sticker = (answer, note) => `<div class="stamp${answer.length > 34 ? ' tiny' : answer.length > 17 ? ' long' : ''}"><b>${esc(answer)}</b>${note ? `<span>${esc(note)}</span>` : ''}</div>`;
 const clock = q => {
