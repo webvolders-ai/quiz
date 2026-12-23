@@ -41,7 +41,24 @@ input[type=checkbox], input[type=radio] { width: 22px; height: 22px; accent-colo
 .me { border-top: 2px solid color-mix(in srgb, currentColor 25%, transparent); padding-top: 14px; display: flex; justify-content: space-between; gap: 12px; } .me b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .me span { flex: none; font-variant-numeric: tabular-nums; }
 #net { position: fixed; inset: 0 0 auto; padding: 10px 16px; background: #1b1b1b; color: #fff; text-align: center; font-weight: 700; z-index: 3; }
 
+.points { margin-top: 14px; padding-top: 20px; border-top: 2px solid var(--line); display: grid; gap: 12px; } .scale { display: flex; align-items: center; gap: 12px; } .scale span { display: grid; } .scale span:last-child { text-align: right; } .scale b { font-size: 22px; line-height: 1.1; } .scale i { flex: 1; height: 14px; border-radius: 9px; background: linear-gradient(90deg, var(--tint), var(--ac)); }
+.mark { width: 128px; height: 128px; fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; } .glass .drink { fill: #f2b632; stroke: none; }
+.pop .tick circle, .pop .cross circle { stroke-dasharray: 340; animation: draw .45s ease-out both; --l: 340; } .pop .tick path { stroke-dasharray: 80; --l: 80; animation: draw .3s .35s ease-out both; } .pop .cross path { stroke-dasharray: 56; --l: 56; animation: draw .2s .35s ease-out both; } .pop .cross path:last-child { animation-delay: .5s; }
+.pop .tick { animation: bounce .5s .55s ease-out; } .pop .glass { animation: shake .5s ease-in-out; transform-origin: 50% 90%; } .pop .drink { animation: fill .7s .35s ease-out both; }
+@keyframes draw { from { stroke-dashoffset: var(--l); } to { stroke-dashoffset: 0; } }
+@keyframes bounce { 40% { transform: scale(1.18); } }
+@keyframes shake { 20% { transform: translateX(-12px) rotate(-7deg); } 40% { transform: translateX(11px) rotate(6deg); } 60% { transform: translateX(-8px) rotate(-4deg); } 80% { transform: translateX(5px) rotate(2deg); } }
+@keyframes fill { from { transform: translateY(70px); } to { transform: none; } }
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 8; }
+
 /* ---------- big screen ---------- */
+#mascot { position: fixed; right: 0; bottom: 0; height: 62vh; pointer-events: none; z-index: 7; transform: translateY(105%); transform-origin: 60% 100%; }
+#mascot.happy { animation: happy 2.6s ease-in-out both; } #mascot.sad { animation: sad 2.8s ease-in-out both; }
+@keyframes happy { 0% { transform: translateY(105%); } 14% { transform: translateY(-4%) rotate(-3deg); } 22% { transform: translateY(6%) rotate(0); } 34% { transform: translateY(-5%) rotate(4deg); } 46% { transform: translateY(6%) rotate(0); } 58% { transform: translateY(-5%) rotate(-4deg); } 70%, 80% { transform: translateY(4%) rotate(0); } 100% { transform: translateY(105%); } }
+@keyframes sad { 0% { transform: translateY(105%); filter: grayscale(0); } 20% { transform: translateY(12%); filter: grayscale(0); } 38% { transform: translateY(12%) rotate(-5deg); filter: grayscale(1); } 52% { transform: translateY(12%) rotate(5deg); filter: grayscale(1); } 64% { transform: translateY(12%) rotate(-3deg); filter: grayscale(1); } 100% { transform: translateY(105%) rotate(8deg); filter: grayscale(1); } }
+.fresh .chip { animation: pop .4s calc(var(--i) * 70ms + .1s) ease-out both; } .fresh .line { animation: pop .45s ease-out both; } .fresh .rank li { animation: rise .45s calc(var(--i) * 110ms) ease-out both; } .step.now { animation: rise .6s ease-out both; }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } to { transform: none; } }
+@keyframes rise { from { transform: translateY(60%); opacity: 0; } to { transform: none; opacity: 1; } }
 .host #app { position: fixed; inset: 0; padding: calc(var(--u) * 4.5) calc(var(--u) * 6); font-size: calc(var(--u) * 2); }
 .host h1 { font-size: calc(var(--u) * 6); } .host .sub { font-size: calc(var(--u) * 2.4); margin-top: calc(var(--u) * 1); }
 /* your own slides */
@@ -66,6 +83,7 @@ input[type=checkbox], input[type=radio] { width: 22px; height: 22px; accent-colo
 .host .opts { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); width: 100%; } .host .opt { display: flex; align-items: center; min-height: calc(var(--u) * 7); padding: calc(var(--u) * 1) calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.5); line-height: 1.2; } .host .reveal .opt { min-height: calc(var(--u) * 5); }
 .opt.dim { background: var(--tint); color: var(--fg); } .opt.right { background: var(--ok); }
 .time { width: 100%; display: flex; align-items: center; gap: calc(var(--u) * 2.4); font-weight: 700; } #left { font-size: calc(var(--u) * 4.4); min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; } #count { background: var(--tint); padding: calc(var(--u) * .7) calc(var(--u) * 1.6); border-radius: 8px; font-size: calc(var(--u) * 1.8); min-width: 10.5em; text-align: center; }
+.time .wide { flex: 1; font-size: calc(var(--u) * 2.6); } .dbl { background: var(--ac); color: var(--acfg); border-radius: 8px; padding: calc(var(--u) * .7) calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.8); white-space: nowrap; } .step.hide div { background: var(--tint); color: var(--fg); } .board .k { font-weight: 700; font-size: calc(var(--u) * 2.2); }
 #yarn { flex: 1; height: calc(var(--u) * 1.6); background: var(--tint); border-radius: 99px; overflow: hidden; } #yarn i { display: block; height: 100%; width: 100%; border-radius: 99px; background: var(--ac); }
 .line { font-weight: 700; font-size: calc(var(--u) * 2.4); line-height: 1.2; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .7); } .chip { border: 0; border-radius: 8px; padding: calc(var(--u) * .7) calc(var(--u) * 1.4); display: flex; gap: calc(var(--u) * .9); align-items: baseline; color: #fff; background: var(--no); font-size: calc(var(--u) * 1.7); line-height: 1.35; max-width: 100%; } .chip.ok { background: var(--ok); } .chip span { overflow-wrap: anywhere; } .chip i { font-style: normal; font-weight: 700; white-space: nowrap; } .many .chip { font-size: calc(var(--u) * 1.35); padding: calc(var(--u) * .35) calc(var(--u) * .9); }
@@ -92,4 +110,5 @@ dialog { border: 0; border-radius: 12px; padding: 28px; background: #fff; color:
 .file { border: 2px solid #ddd; border-radius: 8px; padding: 12px; align-self: stretch; } .file p { font-weight: 700; margin-bottom: 8px; } .file img, .file video { display: block; max-width: 100%; height: 170px; object-fit: contain; margin-bottom: 10px; } .file audio { width: 100%; margin-bottom: 10px; }
 #list { flex: 1 0 220px; overflow: auto; border-block: 2px solid #ddd; padding: 4px 0; } #list button { width: 100%; min-height: 44px; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; text-align: left; border: 0; background: none; padding: 7px 8px; border-radius: 6px; line-height: 1.3; } #list button.on { background: #1b1b1b; color: #fff; } #list span { overflow-wrap: anywhere; } #list small { display: block; font-size: 14px; } #list small.todo { color: var(--no); font-weight: 700; } #list .on small.todo { color: #ffb3a8; }
 @media (max-width: 820px) { .host #app.edit { position: static; grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+.pal { align-items: center; } .pal img { height: 64px; }

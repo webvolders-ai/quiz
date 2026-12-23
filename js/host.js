@@ -4,14 +4,19 @@ import { connect } from './net.js';
 import { clean, demo, exportFile, importFile, loadPack, savePack } from './store.js';
 import { openEditor } from './editor.js';
 import { applySlides, readPdf } from './slides.js';
+import { clearFx, confetti, mascot } from './fx.js';
 
-const app = $('#app'), bar = $('#bar'), dlg = $('#dlg'), FRESH = 3000, GRACE = 1300;
-let pack = null, S = null, net = null, online = 0, seq = 0, urls = new Map(), audio = null, clipTimer, readyTimer, tickTimer, mute = !!store.get('quiz-mute');
+const app = $('#app'), bar = $('#bar'), dlg = $('#dlg'), FRESH = 3000, GRACE = 1400;
+let pack = null, S = null, net = null, online = 0, seq = 0, urls = new Map(), audio = null, clipTimer, readyTimer, closeTimer, tickTimer, mute = !!store.get('quiz-mute');
 
 /* ---------- small helpers ---------- */
 const item = () => pack.items[S.pos];
 const questions = () => pack.items.filter(i => i.kind === 'question');
 const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b); };
+const clockOf = q => q.clock || pack.clock;
+const after = q => { const l = questions(); return l[l.indexOf(q) + 1]; };
+// The scoreboard comes after the last question of a round. After the very last round the podium follows.
+const roundEnds = q => { const n = after(q); return !!n && n.round !== q.round; };
 const save = () => S && store.set('quiz-session', S);
 const say = msg => { let t = $('#toast'); if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 5000); };
 
@@ -53,12 +58,13 @@ function standings() {
 
 /* ---------- network ---------- */
 function publicState() {
-  const it = item(), isQ = it?.kind === 'question' && !['lobby', 'end'].includes(S.ph), r = isQ && S.res[it.id], j = isQ && S.ph === 'reveal' ? judge(it) : null;
+  const it = item(), isQ = it?.kind === 'question' && !['lobby', 'end', 'board'].includes(S.ph), r = isQ && S.res[it.id], j = isQ && S.ph === 'reveal' ? judge(it) : null;
   const st = standings().list, qs = questions();
   const s = { seq: seq = Math.max(seq + 1, Date.now()), ph: S.ph, host: pack.host, shots: pack.shots, theme: pack.theme, removed: S.removed, teams: st.map(t => ({ p: t.pid, n: t.name, s: t.score, r: t.rank, sh: t.shots })) };
   if (isQ) s.q = { id: it.id, round: r?.round || 0, n: qs.indexOf(it) + 1, of: qs.length, text: it.text, type: it.type, ...(it.type === 'choice' ? { options: opts(it) } : {}) };
-  if (S.ph === 'open') { s.remain = Math.max(0, S.ends - Date.now()); s.answered = Object.keys(r.ans).map(id => S.teams[id]?.pid); }
+  if (['open', 'closed'].includes(S.ph)) { if (S.ph === 'open' && S.ends) s.remain = Math.max(0, S.ends - Date.now()); s.answered = Object.keys(r.ans).map(id => S.teams[id]?.pid); }
   if (j) s.res = { answer: answerText(it), all: j.all, by: Object.fromEntries(Object.entries(j.by).map(([id, x]) => [S.teams[id].pid, x])) };
+  if (S.ph === 'end') s.won = S.step >= order().length;
   return s;
 }
 const opts = q => q.options.map((t, i) => ({ t, i })).filter(o => o.t.trim());
@@ -70,12 +76,13 @@ async function onMessage(m) {
   if (m.t === 'join') {
     const name = String(m.name || '').trim().slice(0, 24); if (!name) return;
     const old = S.teams[m.id];
-    if (old) { if (old.name !== name && !old.renamed) { old.name = name; save(); refresh(); } return cast(); }
+    if (old) { if (old.asked !== name && !old.renamed) { old.name = old.asked = name; save(); refresh(); } return cast(); }
     if (Object.keys(S.teams).length >= 60) return;
-    const pid = await hash(m.id); if (S.teams[m.id]) return;
-    S.teams[m.id] = { pid, name, adj: 0 }; S.removed = S.removed.filter(x => x !== pid);
+    const pid = await hash(m.id); if (!S || S.teams[m.id]) return;
+    const taken = new Set(Object.values(S.teams).map(t => t.name.toLowerCase())); let own = name; for (let n = 2; taken.has(own.toLowerCase()); n++) own = `${name.slice(0, 21)} ${n}`;
+    S.teams[m.id] = { pid, name: own, asked: name, adj: 0 }; S.removed = S.removed.filter(x => x !== pid);
     save(); beep(660, 0, .1); beep(880, .1, .15); cast(); refresh();
-  } else if (m.t === 'ans' && S.ph === 'open') {
+  } else if (m.t === 'ans' && (S.ph === 'open' || (S.ph === 'closed' && Date.now() < S.grace))) {
     const q = item(), r = S.res[q?.id];
     if (!q || q.id !== m.q || r.round !== m.round || !S.teams[m.id] || r.ans[m.id]) return;
     const v = q.type === 'choice' ? Number(m.v) : String(m.v ?? '').trim().slice(0, 60);
@@ -83,7 +90,7 @@ async function onMessage(m) {
     r.ans[m.id] = { v, ms: Math.min(q.time * 1000, Math.max(0, Date.now() - S.began)) };
     if (!r.roster.includes(m.id)) r.roster.push(m.id);
     save(); cast(); count();
-    if (r.roster.every(id => r.ans[id] || !S.teams[id])) setTimeout(() => S.ph === 'open' && item() === q && S.res[q.id] === r && reveal(), 700);
+    if (S.ph === 'open' && r.roster.every(id => r.ans[id] || !S.teams[id])) S.all = true, close();
   }
 }
 async function goLive() {
@@ -93,46 +100,71 @@ async function goLive() {
 
 /* ---------- flow ---------- */
 function go(i) {
-  stopTimers(); stopAudio();
+  stopTimers(); stopAudio(); clearFx();
   if (i < 0) S.ph = 'lobby', S.pos = 0;
-  else if (i >= pack.items.length) S.ph = 'end', S.pos = pack.items.length;
+  else if (i >= pack.items.length) S.ph = 'end', S.pos = pack.items.length, S.step = 0;
   else {
     S.pos = i; const it = item();
     if (it.kind === 'slide') { S.ph = 'slide'; S.step = it.list.length ? 1 : 0; }
     else if (S.res[it.id]?.done) S.ph = 'reveal';
-    else { S.ph = 'ready'; S.res[it.id] = { round: (S.res[it.id]?.round || 0) + 1, roster: [], ans: {} }; startReady(); }
+    else {
+      S.res[it.id] = { round: (S.res[it.id]?.round || 0) + 1, roster: [], ans: {} }; const c = clockOf(it);
+      if (c === 'none') return ask();
+      S.ph = 'ready'; if (c === 'auto') readyTimer = setTimeout(() => S?.ph === 'ready' && ask(), FRESH);
+    }
   }
   show();
 }
-function startReady() { readyTimer = setTimeout(() => S.ph === 'ready' && ask(), FRESH); }
-function stopTimers() { clearTimeout(readyTimer); clearInterval(tickTimer); }
+function stopTimers() { clearTimeout(readyTimer); clearTimeout(closeTimer); clearInterval(tickTimer); }
 function ask() {
   stopTimers(); const q = item(), r = S.res[q.id];
-  r.roster = Object.keys(S.teams); S.ph = 'open'; S.began = Date.now(); S.ends = S.began + q.time * 1000;
-  show(); if (q.audio) playClip(); let last = 99;
+  r.roster = Object.keys(S.teams); S.all = false; S.ph = 'open'; S.began = Date.now(); S.ends = clockOf(q) === 'none' ? 0 : S.began + q.time * 1000;
+  show(); if (q.audio) playClip(); tick();
+}
+function tick() {
+  if (!S.ends) return; let last = 99;
   tickTimer = setInterval(() => {
     const left = S.ends - Date.now(), s = Math.max(0, Math.ceil(left / 1000)), el = $('#left');
     if (el) el.textContent = s; const b = $('#yarn i'); if (b) b.style.width = Math.max(0, left / (S.ends - S.began) * 100) + '%';
     if (s !== last) { if (s <= 5 && s > 0) beep(520 + (5 - s) * 40, 0, .08); last = s; }
-    if (left < -GRACE) reveal();
+    if (left <= 0) close();
   }, 100);
 }
-function reveal() {
-  if (S.ph !== 'open') return; stopTimers(); stopAudio(); S.res[item().id].done = true; S.ph = 'reveal'; show();
-  beep(523, 0, .18); beep(659, .12, .18); beep(784, .24, .35); if (item().audio) playClip(true);
+// Phones send what is typed so far as soon as a question closes, so wait a moment for that.
+function close(answer) {
+  if (S.ph === 'open') { stopTimers(); S.ph = 'closed'; S.grace = Date.now() + GRACE; S.ends = 0; show(); if (!answer) beep(330, 0, .3); }
+  if (answer) { clearTimeout(closeTimer); closeTimer = setTimeout(reveal, Math.max(0, S.grace - Date.now())); const b = $('#b-next'); if (b) b.disabled = true; }
 }
+function reveal() {
+  if (S?.ph !== 'closed') return; stopTimers(); stopAudio(); const q = item(); S.res[q.id].done = true; S.ph = 'reveal'; show(); celebrate(q);
+  if (q.audio) playClip(true);
+}
+function celebrate(q) {
+  const l = Object.values(judge(q).by), right = l.filter(x => x.ok).length; if (!l.length) return;
+  document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 1800);
+  const good = right * 2 >= l.length; mascot(url(pack.mascot), good ? 'happy' : 'sad');
+  if (right) confetti({ amount: right === l.length ? 240 : 110, from: [.5, right === l.length ? .4 : .85] });
+  if (q.audio) return;
+  if (good) { beep(523, 0, .18); beep(659, .12, .18); beep(784, .24, .18); beep(1047, .36, .4); } else { beep(311, 0, .28, .16); beep(294, .26, .28, .16); beep(277, .52, .28, .16); beep(247, .78, .7, .16); }
+}
+const order = () => { const n = Object.keys(S.teams).length; return [2, 1, 0].filter(i => i < n); };
 function next() {
   if (S.ph === 'lobby') return go(0);
   if (S.ph === 'slide') { if (S.step && S.step < item().list.length) { S.step++; return show(); } return go(S.pos + 1); }
   if (S.ph === 'ready') return ask();
-  if (S.ph === 'open') return reveal();
-  if (S.ph === 'reveal') { stopAudio(); S.ph = 'board'; return show(); }
-  if (S.ph === 'board') go(S.pos + 1);
+  if (S.ph === 'open' || S.ph === 'closed') return close(true);
+  if (S.ph === 'reveal') { stopAudio(); clearFx(); if (!roundEnds(item())) return go(S.pos + 1); S.ph = 'board'; document.body.classList.add('fresh'); setTimeout(() => document.body.classList.remove('fresh'), 2200); return show(); }
+  if (S.ph === 'board') return go(S.pos + 1);
+  if (S.ph === 'end' && S.step <= order().length) {
+    S.step++; clearFx(); show(); const n = order().length; if (S.step > n) return;
+    if (S.step === n) { confetti({ amount: 320, from: [.5, .35], spread: 1.2 }); mascot(url(pack.mascot), 'happy'); [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, i * .13, i === 4 ? .8 : .2)); }
+    else beep(S.step === 1 ? 392 : 494, 0, .4);
+  }
 }
 function back() {
   if (S.ph === 'board') { S.ph = 'reveal'; return show(); }
-  if (S.ph === 'open') return say('Press Next to stop this question first.');
-  if (S.ph === 'slide' && S.step > 1) { S.step--; return show(); }
+  if (S.ph === 'open' || S.ph === 'closed') return say('Show the answer first.');
+  if ((S.ph === 'slide' && S.step > 1) || (S.ph === 'end' && S.step)) { S.step--; clearFx(); return show(); }
   if (S.ph !== 'lobby') go(S.pos - 1);
 }
 function again() { const id = item().id; S.res[id].done = false; go(S.pos); }
@@ -141,7 +173,7 @@ function again() { const id = item().id; S.res[id].done = false; go(S.pos); }
 const media = (b, alt = '') => b ? `<div class="patch"><img src="${url(b)}" alt="${esc(alt)}"></div>` : '';
 function show() { theme(pack.theme); save(); cast(); document.body.dataset.ph = S.ph; bar.hidden = false; draw(); controls(); }
 function refresh() { if (['lobby', 'reveal', 'board', 'end'].includes(S.ph)) draw(); count(); }
-function count() { const e = $('#count'); if (e && S.ph === 'open') { const r = S.res[item().id]; e.textContent = `${Object.keys(r.ans).length} of ${r.roster.length} answered`; } }
+function count() { const e = $('#count'); if (!e || !['open', 'closed'].includes(S.ph)) return; const r = S.res[item().id], n = Object.keys(r.ans).length, of = r.roster.length; e.hidden = S.ph === 'closed' && S.all; e.textContent = n && n >= of ? 'Everyone answered' : `${n} of ${of} answered`; }
 
 function draw() {
   const it = item();
@@ -173,12 +205,16 @@ function draw() {
   if (it.type === 'choice') low = `<div class="opts">${opts(it).map((o, i) => `<div class="opt o${i}${done ? o.i === it.correct ? ' right' : ' dim' : ''}">${S.ph === 'ready' ? '' : esc(o.t)}</div>`).join('')}</div>`;
   if (done) low += results(it);
   app.innerHTML = `<header><p class="k">${done ? esc(it.text) : `Question ${n} of ${qs.length}${it.double ? ', double points' : ''}`}</p><h1>${esc(done ? answerText(it) || 'No answer filled in' : it.text)}</h1>${done && it.note ? `<p class="sub">${esc(it.note)}</p>` : ''}</header>
-    ${pic || (S.ph === 'open' && it.audio) ? `<div class="mid">${pic || '<p class="listen">Listen</p>'}</div>` : ''}<div class="low">${low}</div>
+    ${pic || (['open', 'closed'].includes(S.ph) && it.audio) ? `<div class="mid">${pic || '<p class="listen">Listen</p>'}</div>` : ''}<div class="low">${low}</div>
     ${done ? '' : clock(it)}`;
   chipClicks(it);
   count();
 }
-const clock = q => `<div class="time"><div id="yarn"><i></i></div><b id="left">${q.time}</b><span id="count">${S.ph === 'ready' ? 'Get ready' : ''}</span></div>`;
+const clock = q => {
+  const run = S.ph === 'open' && S.ends, dbl = q.double ? '<b class="dbl">Double points</b>' : '';
+  const left = S.ph === 'closed' ? `<b class="wide">${S.all ? 'All answers are in' : "Time's up"}</b>` : S.ph === 'ready' ? `<b class="wide">Get ready</b>` : run ? `<div id="yarn"><i style="width:${Math.max(0, S.ends - Date.now()) / (S.ends - S.began) * 100}%"></i></div><b id="left">${Math.max(0, Math.ceil((S.ends - Date.now()) / 1000))}</b>` : '<b class="wide">Take your time</b>';
+  return `<div class="time">${left}${dbl}${S.ph === 'ready' ? `<span id="count">${q.time} seconds</span>` : '<span id="count"></span>'}</div>`;
+};
 function chipClicks(it) {
   $$('.chip').forEach(b => b.onclick = () => { const r = S.res[it.id], j = judge(it); (r.over ||= {})[b.dataset.id] = !j.by[b.dataset.id].ok; show(); });
 }
@@ -187,8 +223,8 @@ function results(q) {
   if (!l.length) return '<p class="line">No teams played this question.</p>';
   const losers = l.filter(([, x]) => !x.ok).length;
   const line = !pack.shots ? '' : j.all ? (pack.host ? `Everyone was right. ${pack.host} takes a shot!` : 'Everyone was right!') : losers === l.length ? 'Nobody got it. Shots for everyone!' : losers === 1 ? '1 team takes a shot' : `${losers} teams take a shot`;
-  const say = x => x.v === null ? 'No answer' : q.type === 'choice' ? q.options[x.v] : x.v;
-  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${l.map(([id, x]) => `<button class="chip ${x.ok ? 'ok' : 'no'}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(say(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}</div>`;
+  const said = x => x.v === null ? 'No answer' : q.type === 'choice' ? q.options[x.v] : x.v;
+  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${l.map(([id, x], i) => `<button class="chip ${x.ok ? 'ok' : 'no'}" style="--i:${i}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(said(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}</div>`;
 }
 const joinUrl = () => { const u = new URL('index.html', location.href); u.search = '?r=' + S.room; const b = new URLSearchParams(location.search).get('broker'); if (b) u.searchParams.set('broker', b); return u.href; };
 function lobby() { app.className = 'lobby';
@@ -197,22 +233,28 @@ function lobby() { app.className = 'lobby';
   app.innerHTML = `<section class="join"><h1>${esc(pack.title)}</h1><div class="qr">${qr.createSvgTag({ scalable: true, margin: 0 })}</div><p>Scan to join, or go to <b>${esc(new URL('.', location.href).href.replace(/^https?:\/\/|\/$/g, ''))}</b></p><p class="code">${S.room}</p></section>
     <section class="teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul class="${t.length > 8 ? 'two' : ''}">${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
 }
-function board() { app.className = 'board'; const { list, host } = standings();
-  app.innerHTML = `<section><h1>Scoreboard</h1>${rows(list)}${pack.shots && pack.host && host ? `<p class="sub">${esc(pack.host)}: ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>`;
+function board() { app.className = 'board'; const { list, host } = standings(), q = item(), won = {};
+  for (const x of questions()) if (x.round === q.round) { const j = judge(x); for (const id in j?.by) won[id] = (won[id] || 0) + j.by[id].pts; }
+  app.innerHTML = `<section><p class="k">${esc(q.round ? 'After ' + q.round : 'So far')}</p><h1>Scoreboard</h1>${rows(list, won)}${drinks(host)}</section>`;
 }
-const rows = l => l.length ? `<ol class="rank ${l.length > 7 ? 'two' : ''}">${l.map(t => `<li><i>${t.rank}</i><b>${esc(t.name)}</b>${pack.shots ? `<span>${t.shots} ${t.shots === 1 ? 'shot' : 'shots'}</span>` : ''}<em>${t.score}</em></li>`).join('')}</ol>` : '<p>No teams yet.</p>';
-function podium() { app.className = 'podium'; const { list, host } = standings(), top = list.slice(0, 3), rest = list.slice(3);
-  app.innerHTML = `<section><h1>${top[0] ? esc(list.filter(t => t.rank === 1).map(t => t.name).join(' and ')) + (list.filter(t => t.rank === 1).length > 1 ? ' win!' : ' wins!') : 'The end'}</h1></section>
-    <div class="steps">${[1, 0, 2].map(i => top[i] ? `<div class="step s${i}"><b>${esc(top[i].name)}</b><div><i>${top[i].rank}</i><em>${top[i].score}</em></div></div>` : '').join('')}</div>
-    ${rest.length || (pack.shots && host && pack.host) ? `<section class="rest">${rest.length ? rows(rest) : ''}${pack.shots && host && pack.host ? `<p class="sub">${esc(pack.host)} took ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>` : ''}`;
+const shots = n => `${n} ${n === 1 ? 'shot' : 'shots'}`;
+const drinks = n => pack.shots && pack.host && n ? `<p class="sub">${esc(pack.host)} took ${shots(n)}</p>` : '';
+const rows = (l, won) => l.length ? `<ol class="rank ${l.length > 7 ? 'two' : ''}">${l.map((t, i) => `<li style="--i:${l.length - i}"><i>${t.rank}</i><b>${esc(t.name)}</b><span>${[won && `+${won[t.id] || 0} this round`, pack.shots && shots(t.shots)].filter(Boolean).join(', ')}</span><em>${t.score}</em></li>`).join('')}</ol>` : '<p>No teams yet.</p>';
+function podium() {
+  const { list, host } = standings(), o = order(), n = S.step;
+  if (n > o.length) { app.className = 'board'; app.innerHTML = `<section><h1>Final scores</h1>${rows(list)}${drinks(host)}</section>`; return; }
+  const seen = new Set(o.slice(0, n)), first = list.filter(t => t.rank === 1).map(t => t.name), done = n === o.length && n;
+  app.className = 'podium';
+  app.innerHTML = `<section><h1>${done ? esc(first.join(' and ')) + (first.length > 1 ? ' win!' : ' wins!') : o.length ? `The top ${o.length}` : 'The end'}</h1></section>
+    <div class="steps">${[1, 0, 2].map(i => list[i] ? `<div class="step s${i}${seen.has(i) ? o[n - 1] === i ? ' now' : '' : ' hide'}"><b>${seen.has(i) ? esc(list[i].name) : '&nbsp;'}</b><div><i>${seen.has(i) ? list[i].rank : '?'}</i><em>${seen.has(i) ? list[i].score : '&nbsp;'}</em></div></div>` : '').join('')}</div>`;
 }
 
 /* ---------- quizmaster controls ---------- */
 function controls() {
   const it = item(), ph = S.ph;
-  const label = { lobby: 'Start quiz', slide: 'Next', ready: 'Start timer', open: 'Stop and show answer', reveal: 'Scoreboard', board: 'Next' }[ph];
-  bar.innerHTML = `<button id="b-back" ${ph === 'lobby' || ph === 'open' ? 'disabled' : ''}>Back</button>${label ? `<button id="b-next" class="main">${label}</button>` : ''}
-    ${it?.audio && ['open', 'reveal'].includes(ph) ? '<button id="b-play">Play song</button>' : ''}${ph === 'open' ? '<button id="b-more">10 more seconds</button>' : ''}${ph === 'reveal' ? '<button id="b-again">Ask again</button>' : ''}
+  const label = { lobby: 'Start quiz', slide: 'Next', ready: it?.audio ? 'Play song and start timer' : 'Start timer', open: 'Show answer', closed: 'Show answer', reveal: ph === 'reveal' && roundEnds(it) ? 'Scoreboard' : 'Next', board: 'Next', end: S.step < order().length ? `Show number ${order()[S.step] + 1}` : S.step === order().length ? 'All teams' : '' }[ph];
+  bar.innerHTML = `<button id="b-back" ${['lobby', 'open', 'closed'].includes(ph) ? 'disabled' : ''}>Back</button>${label ? `<button id="b-next" class="main">${label}</button>` : ''}
+    ${it?.audio && ['open', 'closed', 'reveal'].includes(ph) ? '<button id="b-play">Play song</button>' : ''}${ph === 'open' && S.ends ? '<button id="b-more">10 more seconds</button>' : ''}${ph === 'reveal' ? '<button id="b-again">Ask again</button>' : ''}
     <span class="gap"></span><span id="online" class="${online ? '' : 'off'}">${online ? 'Online' : 'No connection'}</span><span class="room">${S.room}</span>
     <button id="b-teams">Teams</button>${ph === 'lobby' ? '<button id="b-edit">Edit quiz</button>' : ''}<button id="b-mute">${mute ? 'Sound on' : 'Mute'}</button><button id="b-full">Full screen</button><button id="b-stop">Stop quiz</button>`;
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = () => { f(); e.blur(); }; };
@@ -220,7 +262,7 @@ function controls() {
   on('b-more', () => { S.ends += 10000; cast(); });
   on('b-edit', edit); on('b-mute', () => { mute = !mute; store.set('quiz-mute', mute); controls(); });
   on('b-full', () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
-  on('b-stop', () => confirmBox('Stop this quiz?', 'All teams and scores will be deleted. Your questions stay.', 'Stop quiz', () => { stopTimers(); stopAudio(); net?.close(); net = null; S = null; store.del('quiz-session'); home(); }));
+  on('b-stop', () => confirmBox('Stop this quiz?', 'All teams and scores will be deleted. Your questions stay.', 'Stop quiz', () => { stopTimers(); stopAudio(); net?.close(); net = null; S = null; unlock?.(); clearFx(); store.del('quiz-session'); home(); }));
 }
 function confirmBox(h, p, yes, f) {
   dlg.innerHTML = `<h2>${esc(h)}</h2><p>${esc(p)}</p><div class="row"><button class="btn" id="y">${esc(yes)}</button><button class="btn plain" id="n">Cancel</button></div>`;
@@ -238,7 +280,7 @@ function teams() {
   });
 }
 addEventListener('keydown', e => {
-  if (!S || bar.hidden || dlg.open || e.repeat || /INPUT|TEXTAREA|SELECT|VIDEO/.test(e.target.tagName)) return;
+  if (!S || bar.hidden || dlg.open || e.repeat || $('#b-next')?.disabled || /INPUT|TEXTAREA|SELECT|VIDEO/.test(e.target.tagName)) return;
   if (e.target.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key)) return;
   if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); next(); }
   else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); back(); }
@@ -250,10 +292,22 @@ addEventListener('mousemove', wake); addEventListener('focusin', wake);
 
 /* ---------- start page ---------- */
 async function live(session) {
+  // Two open tabs would both control the same phones.
+  const claim = () => new Promise(ok => navigator.locks.request('live-quiz-host', { ifAvailable: true }, l => { ok(!!l); return l && new Promise(free => unlock = free); }).catch(() => ok(true)));
+  let mine = !navigator.locks;
+  for (let i = 0; !mine && i < 8; i++) if (!(mine = await claim())) await new Promise(r => setTimeout(r, 250));
+  if (!mine) {
+    bar.hidden = true; app.className = 'home'; app.innerHTML = '<section><h1>Already open</h1><p class="sub">This quiz runs in another tab. Use that one, or close it and reload this page.</p></section>'; return;
+  }
   S = session || { room: roomCode(), pack: pack.id, teams: {}, removed: [], res: {}, pos: 0, step: 0, ph: 'lobby' };
-  await goLive();
-  if (session && !['lobby', 'end', 'board'].includes(S.ph)) { const step = S.step; go(Math.min(S.pos, pack.items.length)); if (S.ph === 'slide' && step) { S.step = step; show(); } } else show();
+  await goLive(); awake();
+  if (S.pos > pack.items.length || (!item() && !['lobby', 'end'].includes(S.ph)) || (S.ph === 'ready' && item().kind !== 'question')) return go(0);
+  if (S.ph === 'ready') return go(S.pos);
+  show(); if (S.ph === 'open') { count(); tick(); }
 }
+let unlock;
+const awake = () => S && navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => document.hidden || awake());
 function edit() {
   bar.hidden = true; document.body.dataset.ph = 'edit'; theme({ bg: '#ffffff', accent: '#c8102e' });
   openEditor(app, pack, { save: savePack, download, pdf: slidesFile, done: () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); S ? show() : home(); }, say, confirmBox });

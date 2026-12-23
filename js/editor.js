@@ -1,6 +1,6 @@
 import { $, $$, esc, uid } from './common.js';
 import { answerText, isReady } from './match.js';
-import { clean, shrink } from './store.js';
+import { clean, CLOCKS, shrink } from './store.js';
 
 let at = 0;
 export function openEditor(app, pack, { save, download, pdf, done, say, confirmBox }) {
@@ -17,6 +17,8 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
       <label>Quiz name<input id="p-title" value="${esc(pack.title)}" maxlength="80"></label><label>Name of the quizmaster<input id="p-host" value="${esc(pack.host)}" maxlength="40"></label>
       <label class="tick"><input type="checkbox" id="p-shots" ${pack.shots ? 'checked' : ''}>Show who takes a shot</label>
       <div class="two"><label>Background<input type="color" id="p-bg" value="${pack.theme.bg}"></label><label>Accent<input type="color" id="p-ac" value="${pack.theme.accent}"></label></div>
+      <label>Timer<select id="p-clock">${Object.entries(CLOCKS).map(([k, t]) => `<option value="${k}" ${k === pack.clock ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <div class="row pal">${pack.mascot ? `<img src="${src(pack.mascot)}" alt="">` : ''}<label class="btn plain">${pack.mascot ? 'Replace character' : 'Add a character'}<input type="file" id="p-mascot" accept="image/*"></label>${pack.mascot ? '<button class="btn plain" id="p-nomascot">Remove</button>' : ''}</div>
       <label class="btn plain">Load slides (PDF)<input type="file" id="e-pdf" accept="application/pdf,.pdf"></label>
       <ol id="list"></ol><div class="row"><button class="btn plain" id="e-q">Add question</button><button class="btn plain" id="e-s">Add slide</button></div></aside><section class="label" id="form"></section>`;
     $('#e-done').onclick = async () => { await flush(); urls.forEach(u => URL.revokeObjectURL(u)); done(); };
@@ -24,10 +26,13 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
     $('#p-title').oninput = e => { pack.title = e.target.value || 'Quiz'; later(); };
     $('#p-host').oninput = e => { pack.host = e.target.value.trim(); later(); };
     $('#p-shots').onchange = e => { pack.shots = e.target.checked; later(); };
+    $('#p-clock').onchange = e => { pack.clock = e.target.value; later(); form(); };
+    $('#p-mascot').onchange = async e => { if (e.target.files[0]) { pack.mascot = await shrink(e.target.files[0]); later(); frame(); } };
+    if (pack.mascot) $('#p-nomascot').onclick = () => { pack.mascot = null; later(); frame(); };
     $('#p-bg').oninput = e => { pack.theme.bg = e.target.value; later(); }; $('#p-ac').oninput = e => { pack.theme.accent = e.target.value; later(); };
     $('#e-pdf').onchange = async e => { if (!e.target.files[0]) return; await flush(); await pdf(e.target.files[0]); at = 0; frame(); };
     const add = i => { const [n] = clean({ items: [i] }).items; if (n.kind === 'question') n.tag = Math.max(0, ...pack.items.map(x => x.tag || 0)) + 1; at = pack.items.length ? at + 1 : 0; pack.items.splice(at, 0, n); later(); list(); form(); };
-    $('#e-q').onclick = () => add({ kind: 'question' }); $('#e-s').onclick = () => add({ kind: 'slide', title: 'New slide' });
+    $('#e-q').onclick = () => add({ kind: 'question', round: pack.items.slice(0, at + 1).reverse().find(x => x.kind === 'question')?.round }); $('#e-s').onclick = () => add({ kind: 'slide', title: 'New slide' });
     at = Math.min(at, Math.max(0, pack.items.length - 1)); list(); form();
   }
   function list() {
@@ -49,7 +54,8 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
       <label>Kind of answer<select data-s="type"><option value="typed">Teams type the answer</option><option value="choice" ${i.type === 'choice' ? 'selected' : ''}>Teams choose from options</option></select></label>
       ${i.type === 'choice' ? `<fieldset><legend>Options, select the right one</legend>${i.options.map((o, k) => `<div class="pick"><input type="radio" name="ok" value="${k}" ${k === i.correct ? 'checked' : ''} aria-label="Option ${k + 1} is right"><input data-o="${k}" value="${esc(o)}" maxlength="120" aria-label="Option ${k + 1}"></div>`).join('')}</fieldset>`
       : `<label>Right answers, one per line. The first one is shown on screen.<textarea data-l="accept" rows="5">${esc(i.accept.join('\n'))}</textarea></label><label class="tick"><input type="checkbox" data-c="strict" ${i.strict ? 'checked' : ''}>Do not accept typos</label>`}
-      <div class="two">${val('time', 'Seconds to answer', i.time, 'type="number" min="5" max="300"')}<label class="tick"><input type="checkbox" data-c="double" ${i.double ? 'checked' : ''}>Double points</label></div>
+      <div class="two"><label>Timer<select data-s="clock"><option value="">Same as the quiz (${CLOCKS[pack.clock]})</option>${Object.entries(CLOCKS).map(([k, t]) => `<option value="${k}" ${k === i.clock ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${val('time', (i.clock || pack.clock) === 'none' ? 'Seconds until the points drop to 500' : 'Seconds on the timer', i.time, 'type="number" min="5" max="300"')}</div>
+      <div class="two">${val('round', 'Round. The scoreboard comes after the last question of a round.', i.round, 'list="rounds" maxlength="60"')}<label class="tick"><input type="checkbox" data-c="double" ${i.double ? 'checked' : ''}>Double points</label></div><datalist id="rounds">${[...new Set(pack.items.map(x => x.round).filter(Boolean))].map(r => `<option value="${esc(r)}">`).join('')}</datalist>
       <div class="two">${file('image', 'Photo with the question', 'image/*', i)}${file('reveal', 'Photo with the answer', 'image/*', i)}</div>
       ${file('audio', 'Song or sound', 'audio/*', i)}${i.audio ? `<div class="two">${val('start', 'Start at second', i.start, 'type="number" min="0" step="0.1"')}${val('length', 'Play for seconds, 0 plays on', i.length, 'type="number" min="0" step="0.1"')}</div>` : ''}
       <div class="two">${file('slideQ', `Your own slide with the question, label Q${i.tag}`, 'image/*', i)}${file('slideA', `Your own slide with the answer, label A${i.tag}`, 'image/*', i)}</div>
@@ -58,7 +64,7 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
     $$('[data-v]', el).forEach(e => { e.oninput = () => { i[e.dataset.v] = e.type === 'number' ? Number(e.value) || 0 : e.value; touch(); }; if (e.dataset.v === 'time') e.onchange = () => { i.time = Math.min(300, Math.max(5, i.time || 20)); e.value = i.time; touch(); }; });
     $$('[data-l]', el).forEach(e => e.oninput = () => { i[e.dataset.l] = e.value.split('\n').map(x => x.trim()).filter(Boolean); touch(); });
     $$('[data-c]', el).forEach(e => e.onchange = () => { i[e.dataset.c] = e.checked; touch(); });
-    $$('[data-s]', el).forEach(e => e.onchange = () => { i[e.dataset.s] = e.value; touch(); if (e.dataset.s === 'type') form(); });
+    $$('[data-s]', el).forEach(e => e.onchange = () => { i[e.dataset.s] = e.value; touch(); if (['type', 'clock'].includes(e.dataset.s)) form(); });
     $$('[data-o]', el).forEach(e => e.oninput = () => { i.options[e.dataset.o] = e.value; touch(); });
     $$('[name=ok]', el).forEach(e => e.onchange = () => { i.correct = Number(e.value); touch(); });
     $$('[data-f]', el).forEach(e => e.onchange = async () => { const f = e.files[0]; if (!f) return; const k = e.dataset.f; i[k] = f.type.startsWith('image/') ? await shrink(f) : new Blob([f], { type: f.type }); if (k === 'audio' && !i.length) i.length = 1; touch(); form(); });

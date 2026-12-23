@@ -15,32 +15,35 @@ const run = async (mode, f) => {
 export const loadPack = () => run('readonly', s => s.get('pack')).catch(() => null);
 export const savePack = p => run('readwrite', s => s.put(p, 'pack'));
 
+export const CLOCKS = { manual: 'I start the timer', auto: 'Timer starts after 3 seconds', none: 'No timer' };
 const text = (v, n = 400) => String(v ?? '').slice(0, n);
 export function clean(p) {
   if (!p || !Array.isArray(p.items)) throw new Error('This is not a quiz file.');
   const used = new Set(p.items.map(i => Number(i.tag)).filter(Boolean)); let free = 0;
   const tag = i => { if (Number(i.tag)) return Number(i.tag); do free++; while (used.has(free)); return free; };
   return {
-    id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') },
+    id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') }, clock: CLOCKS[p.clock] ? p.clock : 'manual', mascot: p.mascot instanceof Blob ? p.mascot : null,
     items: p.items.map(i => {
       const m = Object.fromEntries(MEDIA.map(k => [k, i[k] instanceof Blob ? i[k] : null]));
       const id = text(i.id, 40) || uid();
       if (i.kind === 'slide') return { id, kind: 'slide', title: text(i.title, 120), sub: text(i.sub), list: (i.list || []).map(x => text(x)), numbered: !!i.numbered, image: m.image, video: m.video, page: m.page, strip: color(i.strip, '') };
-      return { id, kind: 'question', tag: tag(i), text: text(i.text), type: i.type === 'choice' ? 'choice' : 'typed', options: [0, 1, 2, 3].map(k => text(i.options?.[k], 120)), correct: Number(i.correct) || 0, accept: (i.accept || []).map(x => text(x, 80)), strict: !!i.strict, time: Math.min(300, Math.max(5, Number(i.time) || 20)), double: !!i.double, note: text(i.note), start: Math.max(0, Number(i.start) || 0), length: Math.max(0, Number(i.length) || 0), image: m.image, reveal: m.reveal, audio: m.audio, slideQ: m.slideQ, slideA: m.slideA, stripQ: color(i.stripQ, ''), stripA: color(i.stripA, '') };
+      return { id, kind: 'question', tag: tag(i), text: text(i.text), type: i.type === 'choice' ? 'choice' : 'typed', options: [0, 1, 2, 3].map(k => text(i.options?.[k], 120)), correct: Number(i.correct) || 0, accept: (i.accept || []).map(x => text(x, 80)), strict: !!i.strict, time: Math.min(300, Math.max(5, Number(i.time) || 20)), double: !!i.double, round: text(i.round, 60), clock: CLOCKS[i.clock] ? i.clock : '', note: text(i.note), start: Math.max(0, Number(i.start) || 0), length: Math.max(0, Number(i.length) || 0), image: m.image, reveal: m.reveal, audio: m.audio, slideQ: m.slideQ, slideA: m.slideA, stripQ: color(i.stripQ, ''), stripA: color(i.stripA, '') };
     }),
   };
 }
 export async function importFile(file) {
   let p;
   try { p = JSON.parse(await file.text()); } catch { throw new Error('This file cannot be read. Choose a .quiz.json file.'); }
-  for (const i of p.items || []) for (const k of MEDIA) i[k] = typeof i[k] === 'string' && i[k].startsWith('data:') ? await (await fetch(i[k])).blob() : null;
+  const blob = async v => typeof v === 'string' && v.startsWith('data:') ? (await fetch(v)).blob() : null;
+  for (const i of p.items || []) for (const k of MEDIA) i[k] = await blob(i[k]);
+  p.mascot = await blob(p.mascot);
   return clean(p);
 }
 const dataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
 export async function exportFile(p) {
   const items = [];
   for (const i of p.items) { const o = { ...i }; for (const k of MEDIA) if (o[k]) o[k] = await dataUrl(o[k]); else delete o[k]; items.push(o); }
-  return new Blob([JSON.stringify({ ...p, items })], { type: 'application/json' });
+  return new Blob([JSON.stringify({ ...p, mascot: p.mascot ? await dataUrl(p.mascot) : null, items })], { type: 'application/json' });
 }
 // Phone photos are far bigger than a TV needs.
 export async function shrink(file) {
@@ -56,9 +59,9 @@ export async function shrink(file) {
 export const demo = () => clean({
   id: 'demo', title: 'Demo quiz', host: '', shots: false, items: [
     { kind: 'slide', title: 'Demo quiz', sub: 'Join with your phone' },
-    { kind: 'question', text: 'What is the capital of the Netherlands?', accept: ['Amsterdam'], time: 20 },
-    { kind: 'question', text: 'Which planet is the largest?', type: 'choice', options: ['Mars', 'Jupiter', 'Venus', 'Saturn'], correct: 1, time: 15 },
-    { kind: 'question', text: 'What is 12 × 12?', accept: ['144'], time: 15 },
+    { kind: 'question', round: 'Warming up', text: 'What is the capital of the Netherlands?', accept: ['Amsterdam'], time: 20 },
+    { kind: 'question', round: 'Warming up', text: 'Which planet is the largest?', type: 'choice', options: ['Mars', 'Jupiter', 'Venus', 'Saturn'], correct: 1, time: 15 },
+    { kind: 'question', round: 'Quick maths', text: 'What is 12 × 12?', accept: ['144'], time: 15 },
     { kind: 'slide', title: "That's it!", sub: 'Time for the podium' },
   ],
 });

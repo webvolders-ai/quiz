@@ -12,9 +12,17 @@ No accounts, no player limit and no question limit. Teams type their answer or c
 1. Open `host.html` and load a quiz file, or make a new quiz there.
 2. Press **Open the lobby**. Teams scan the code and pick a name.
 3. Use **Next**, the space bar or the arrow keys. **P** plays the song again, **F** is full screen.
-4. After each question you see every answer. Click a team to change right into wrong or the other way around.
+4. When time is up, press **Show answer**. You see every answer. Click a team to change right into wrong or the other way around.
 
 If the laptop refreshes, the quiz continues where it was. Phones reconnect by themselves.
+
+The scoreboard appears after the last question of each round. After the last round comes the top 3, one click at a time, and then all teams.
+
+**Points:** a right answer is worth at least 500 points and up to 1000 when it is sent right away. Double points questions are worth twice that.
+
+**Timer:** set it for the whole quiz or per question in Edit quiz: start it yourself, let it start after 3 seconds, or no timer. Without a timer, speed still counts towards the points.
+
+**Character:** add a cut-out picture in Edit quiz and it jumps into the screen when the answer is shown.
 
 ## Your own slides
 
