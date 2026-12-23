@@ -91,7 +91,7 @@ function render() {
   if (s.ph === 'closed' && !mine) return put('closed' + qKey, '', `<section class="card"><h1>Time's up</h1><p>Watch the big screen.</p></section>${foot}`);
   if (s.ph === 'open' || s.ph === 'closed') {
     if (mine) return put('sent' + qKey, '', `<section class="card"><h1>Answer sent</h1><p class="name">${esc(q.type === 'choice' ? q.options.find(o => o.i === mine.v)?.t : mine.v)}</p><p>Watch the big screen for the answer.</p></section>${foot}`);
-    const head = `<p class="k"><span>${count(q)}</span>${ends ? `<span class="clock"><b id="left">${Math.ceil(s.remain / 1000)}</b></span>` : ''}</p><h1>${esc(q.text)}</h1>`;
+    const head = `<p class="k"><span>${count(q)}</span>${ends ? `<span class="clock"><b id="left">${Math.ceil(s.remain / 1000)}</b></span>` : ''}</p><h1${q.text.length > 90 ? ' class="wordy"' : ''}>${esc(q.text)}</h1>`;
     if (q.type === 'choice') {
       if (put('open' + qKey, '', `<section class="card ask">${head}<div class="opts">${q.options.map((o, i) => `<button class="opt o${i}" data-i="${o.i}">${esc(o.t)}</button>`).join('')}</div></section>${foot}`))
         app.querySelectorAll('.opt').forEach(b => b.onclick = () => send(Number(b.dataset.i)));
