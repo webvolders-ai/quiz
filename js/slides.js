@@ -42,8 +42,8 @@ export async function readPdf(file, progress) {
 export function applySlides(pack, pages) {
   const qs = pack.items.filter(i => i.kind === 'question'), byTag = new Map(qs.map(q => [q.tag, q])), film = pack.items.find(i => i.video)?.video || null;
   const items = [], report = { slides: 0, linked: 0, noQ: [], noA: [], unknown: [], filled: [], film: false };
-  for (const q of qs) q.slideQ = q.slideA = null;
-  const slide = (p, video = null) => { report.slides++; items.push({ id: uid(), kind: 'slide', title: p.title.slice(0, 120), sub: '', list: [], numbered: false, image: null, video, page: p.blob, strip: p.strip }); };
+  for (const q of qs) { q.slideQ = q.slideA = null; q.cover = true; }
+  const slide = (p, video = null) => { report.slides++; items.push({ id: uid(), kind: 'slide', title: p.title.slice(0, 120), sub: '', list: [], numbered: false, image: null, video, page: p.blob, strip: p.strip, box: null }); };
   pages.forEach((p, i) => {
     const l = p.label, q = l && byTag.get(l.n);
     if (l?.kind === 'video') { report.film = true; return slide(p, film); }

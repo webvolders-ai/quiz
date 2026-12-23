@@ -80,17 +80,18 @@ function status() {
 }
 function put(key, tone, html) { setTone(tone); if (shown === key) return false; shown = key; app.innerHTML = html; return true; }
 const wait = (h, p) => put('w' + h + p, '', `<section class="card"><h1>${esc(h)}</h1><p>${esc(p)}</p>${state ? '' : '<button class="link" id="back">Change code or name</button>'}</section>`) && ($('#back') && ($('#back').onclick = () => { net?.close(); joinForm(); }));
+const count = q => q.practice ? 'Practice round' : `Question ${q.n} of ${q.of}`;
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 
 function render() {
   const s = state, t = team(), q = s.q, foot = `<footer class="me"><b>${esc(t.n)}</b><span>${t.s} points</span></footer>`;
   if (s.ph === 'lobby') return put('lobby' + t.n, '', `<section class="card"><h1>You're in</h1><p class="name">${esc(t.n)}</p><p>Your team is on the big screen. The quiz starts soon.</p><div class="points"><p><b>How points work</b></p><div class="scale"><span>Slow<b>500</b></span><i></i><span>Fast<b>800</b></span></div><p>A right answer is always at least 500 points. The faster you send it, the closer you get to 800.</p></div></section>`);
   if (s.ph === 'slide') return put('slide' + t.s, '', `<section class="card"><h1>Look up</h1><p>Watch the big screen.</p></section>${foot}`);
-  if (s.ph === 'ready') return put('ready' + qKey, '', `<section class="card"><p class="k">Question ${q.n} of ${q.of}</p><h1>${esc(q.text)}</h1><p>Get ready. You can answer in a moment.</p></section>${foot}`);
+  if (s.ph === 'ready') return put('ready' + qKey, '', `<section class="card"><p class="k">${count(q)}</p><h1>${esc(q.text)}</h1><p>Get ready. You can answer in a moment.</p></section>${foot}`);
   if (s.ph === 'closed' && !mine) return put('closed' + qKey, '', `<section class="card"><h1>Time's up</h1><p>Watch the big screen.</p></section>${foot}`);
   if (s.ph === 'open' || s.ph === 'closed') {
     if (mine) return put('sent' + qKey, '', `<section class="card"><h1>Answer sent</h1><p class="name">${esc(q.type === 'choice' ? q.options.find(o => o.i === mine.v)?.t : mine.v)}</p><p>Watch the big screen for the answer.</p></section>${foot}`);
-    const head = `<p class="k"><span>Question ${q.n} of ${q.of}</span>${ends ? `<span class="clock"><b id="left">${Math.ceil(s.remain / 1000)}</b></span>` : ''}</p><h1>${esc(q.text)}</h1>`;
+    const head = `<p class="k"><span>${count(q)}</span>${ends ? `<span class="clock"><b id="left">${Math.ceil(s.remain / 1000)}</b></span>` : ''}</p><h1>${esc(q.text)}</h1>`;
     if (q.type === 'choice') {
       if (put('open' + qKey, '', `<section class="card ask">${head}<div class="opts">${q.options.map((o, i) => `<button class="opt o${i}" data-i="${o.i}">${esc(o.t)}</button>`).join('')}</div></section>${foot}`))
         app.querySelectorAll('.opt').forEach(b => b.onclick = () => send(Number(b.dataset.i)));
@@ -103,9 +104,9 @@ function render() {
   if (s.ph === 'reveal' && s.res) {
     const r = s.res.by[pid], ok = r?.ok, all = s.res.all;
     const line = !r ? 'You joined during this question. You play from the next one.'
-      : ok ? (all && s.shots && s.host ? `Everyone was right. ${s.host} takes a shot.` : `${r.pts} points`)
+      : q.practice ? 'Practice round, so no points and no shots.' : ok ? (all && s.shots && s.host ? `Everyone was right. ${s.host} takes a shot.` : `${r.pts} points`)
         : s.shots ? 'Your team takes a shot.' : 'Better luck on the next one.';
-    const fresh = shown.startsWith('sent') || shown.startsWith('closed') || shown.startsWith('open') || shown.startsWith('rev'), first = put('rev' + qKey + ok + r?.pts + all, !r ? '' : ok ? 'ok' : 'no', `<section class="card ${fresh ? 'pop' : ''}">${!r ? '' : ok ? TICK : s.shots ? GLASS : CROSS}<h1>${!r ? 'Hold on' : ok ? 'Correct' : r.v === null ? 'No answer' : 'Wrong'}</h1><p class="name">${esc(line)}</p><p>The answer: <b>${esc(s.res.answer)}</b></p></section>${foot}`);
+    const fresh = shown.startsWith('sent') || shown.startsWith('closed') || shown.startsWith('open') || shown.startsWith('rev'), first = put('rev' + qKey + ok + r?.pts + all, !r ? '' : ok ? 'ok' : 'no', `<section class="card ${fresh ? 'pop' : ''}">${!r ? '' : ok ? TICK : s.shots && !q.practice ? GLASS : CROSS}<h1>${!r ? 'Hold on' : ok ? 'Correct' : r.v === null ? 'No answer' : 'Wrong'}</h1><p class="name">${esc(line)}</p><p>The answer: <b>${esc(s.res.answer)}</b></p></section>${foot}`);
     if (first && fresh && r) { if (ok) { confetti({ amount: 90, from: [.5, .35], colors: ['#ffffff', '#f2b632', '#bfe8cd'] }); navigator.vibrate?.([50, 40, 50]); } else navigator.vibrate?.(300); }
     return;
   }

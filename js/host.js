@@ -12,15 +12,16 @@ let pack = null, S = null, net = null, online = 0, seq = 0, urls = new Map(), au
 /* ---------- small helpers ---------- */
 const item = () => pack.items[S.pos];
 const questions = () => pack.items.filter(i => i.kind === 'question');
+const counted = () => questions().filter(q => !q.practice);
 const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b); };
 const clockOf = q => q.clock || pack.clock;
 // A right answer is worth 500 points, plus up to 300 for speed, measured against the timer.
 // Without a timer that is a full minute, so a few seconds of typing hardly matter.
 const span = q => (clockOf(q) === 'none' ? 60 : q.time) * 1000;
-const worth = (q, ms) => Math.round((q.double ? 2 : 1) * (500 + 300 * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)))));
-const after = q => { const l = questions(); return l[l.indexOf(q) + 1]; };
+const worth = (q, ms) => q.practice ? 0 : Math.round((q.double ? 2 : 1) * (500 + 300 * (ms < 500 ? 1 : 1 - Math.min(1, ms / span(q)))));
+const after = q => { const l = counted(); return l[l.indexOf(q) + 1]; };
 // The scoreboard comes after the last question of a round. After the very last round the podium follows.
-const roundEnds = q => { const n = after(q); return !!n && n.round !== q.round; };
+const roundEnds = q => { const n = after(q); return !q.practice && !!n && n.round !== q.round; };
 const save = () => S && store.set('quiz-session', S);
 const say = msg => { let t = $('#toast'); if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 5000); };
 
@@ -54,7 +55,7 @@ function judge(q) {
 }
 function standings() {
   const t = Object.fromEntries(Object.entries(S.teams).map(([id, x]) => [id, { id, pid: x.pid, name: x.name, score: x.adj || 0, shots: 0 }])); let host = 0;
-  for (const q of questions()) { const j = judge(q); if (!j) continue; if (j.all) host++; for (const id in j.by) { t[id].score += j.by[id].pts; if (!j.by[id].ok) t[id].shots++; } }
+  for (const q of counted()) { const j = judge(q); if (!j) continue; if (j.all) host++; for (const id in j.by) { t[id].score += j.by[id].pts; if (!j.by[id].ok) t[id].shots++; } }
   const list = Object.values(t).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   list.forEach((x, i) => x.rank = i && list[i - 1].score === x.score ? list[i - 1].rank : i + 1);
   return { list, host };
@@ -63,9 +64,9 @@ function standings() {
 /* ---------- network ---------- */
 function publicState() {
   const it = item(), isQ = it?.kind === 'question' && !['lobby', 'end', 'board'].includes(S.ph), r = isQ && S.res[it.id], j = isQ && S.ph === 'reveal' ? judge(it) : null;
-  const st = standings().list, qs = questions();
+  const st = standings().list, qs = counted();
   const s = { seq: seq = Math.max(seq + 1, Date.now()), ph: S.ph, host: pack.host, shots: pack.shots, theme: pack.theme, removed: S.removed, teams: st.map(t => ({ p: t.pid, n: t.name, s: t.score, r: t.rank, sh: t.shots })) };
-  if (isQ) s.q = { id: it.id, round: r?.round || 0, n: qs.indexOf(it) + 1, of: qs.length, text: it.text, type: it.type, ...(it.type === 'choice' ? { options: opts(it) } : {}) };
+  if (isQ) s.q = { id: it.id, round: r?.round || 0, n: qs.indexOf(it) + 1, of: qs.length, practice: it.practice, text: it.text, type: it.type, ...(it.type === 'choice' ? { options: opts(it) } : {}) };
   if (['open', 'closed'].includes(S.ph)) { if (S.ph === 'open' && S.ends) s.remain = Math.max(0, S.ends - Date.now()); s.answered = Object.keys(r.ans).map(id => S.teams[id]?.pid); }
   if (j) s.res = { answer: answerText(it), all: j.all, by: Object.fromEntries(Object.entries(j.by).map(([id, x]) => [S.teams[id].pid, x])) };
   if (S.ph === 'end') s.won = S.step >= order().length;
@@ -180,13 +181,13 @@ function refresh() { if (['lobby', 'reveal', 'board', 'end'].includes(S.ph)) dra
 function count() { const e = $('#count'); if (!e || !['open', 'closed'].includes(S.ph)) return; const r = S.res[item().id], n = Object.keys(r.ans).length, of = r.roster.length; e.hidden = S.ph === 'closed' && S.all; e.textContent = n && n >= of ? 'Everyone answered' : `${n} of ${of} answered`; }
 
 function draw() {
-  const it = item();
+  const it = item(); document.body.style.background = '';
   if (S.ph === 'lobby') return lobby();
   if (S.ph === 'end') return podium();
   if (S.ph === 'slide') {
     if (it.page) {
       app.className = 'stage-wrap';
-      return void (app.innerHTML = `<div class="stage"><img src="${url(it.page)}" alt="${esc(it.title)}">${it.video ? `<video src="${url(it.video)}" controls autoplay playsinline></video>` : ''}</div>`);
+      return void (app.innerHTML = `<div class="stage"><img src="${url(it.page)}" alt="${esc(it.title)}">${it.video ? `<video ${it.box ? `style="inset:auto;left:${it.box[0] * 100}%;top:${it.box[1] * 100}%;width:${it.box[2] * 100}%;height:${it.box[3] * 100}%"` : ''} src="${url(it.video)}" controls autoplay playsinline></video>` : ''}</div>`);
     }
     app.className = 'slide' + (it.image || it.video ? ' has-media' : '');
     const L = it.numbered ? 'ol' : 'ul';
@@ -195,12 +196,14 @@ function draw() {
     return;
   }
   if (S.ph === 'board') return board();
-  const qs = questions(), n = qs.indexOf(it) + 1, done = S.ph === 'reveal';
-  const own = done ? it.slideA : it.slideQ;
+  const qs = counted(), n = qs.indexOf(it) + 1, done = S.ph === 'reveal';
+  const own = done ? it.slideA || it.slideQ : it.slideQ;
   if (own) {
     const back = (done ? it.stripA : it.stripQ) || pack.theme.bg;
     app.className = 'stage-wrap ' + S.ph;
-    app.innerHTML = `<div class="stage"><img src="${url(own)}" alt="${esc(done ? answerText(it) : it.text)}"><div class="strip" style="background:${back};color:${ink(back)}">${done ? results(it) : clock(it)}</div></div>`;
+    const answer = answerText(it) || 'No answer filled in', stamp = done && !it.slideA ? `<div class="stamp${answer.length > 34 ? ' tiny' : answer.length > 17 ? ' long' : ''}"><b>${esc(answer)}</b>${it.note ? `<span>${esc(it.note)}</span>` : ''}</div>` : '';
+    document.body.style.background = it.cover ? '' : back;
+    app.innerHTML = `<div class="stage ${it.cover ? 'cover' : 'fit'}" style="background:${back}"><img src="${url(own)}" alt="${esc(done ? answer : it.text)}">${stamp}<div class="strip" style="background:${back};color:${ink(back)}">${done ? results(it) : clock(it)}</div></div>`;
     chipClicks(it); return count();
   }
   const pic = done ? media(it.reveal || it.image) : media(it.image);
@@ -208,7 +211,7 @@ function draw() {
   let low = '';
   if (it.type === 'choice') low = `<div class="opts">${opts(it).map((o, i) => `<div class="opt o${i}${done ? o.i === it.correct ? ' right' : ' dim' : ''}">${S.ph === 'ready' ? '' : esc(o.t)}</div>`).join('')}</div>`;
   if (done) low += results(it);
-  app.innerHTML = `<header><p class="k">${done ? esc(it.text) : `Question ${n} of ${qs.length}${it.double ? ', double points' : ''}`}</p><h1>${esc(done ? answerText(it) || 'No answer filled in' : it.text)}</h1>${done && it.note ? `<p class="sub">${esc(it.note)}</p>` : ''}</header>
+  app.innerHTML = `<header><p class="k">${done ? esc(it.text) : it.practice ? 'Practice round' : `Question ${n} of ${qs.length}${it.double ? ', double points' : ''}`}</p><h1>${esc(done ? answerText(it) || 'No answer filled in' : it.text)}</h1>${done && it.note ? `<p class="sub">${esc(it.note)}</p>` : ''}</header>
     ${pic || (['open', 'closed'].includes(S.ph) && it.audio) ? `<div class="mid">${pic || '<p class="listen">Listen</p>'}</div>` : ''}<div class="low">${low}</div>
     ${done ? '' : clock(it)}`;
   chipClicks(it);
@@ -226,11 +229,11 @@ function results(q) {
   const j = judge(q), l = Object.entries(j.by).sort((a, b) => b[1].pts - a[1].pts);
   if (!l.length) return '<p class="line">No teams played this question.</p>';
   const losers = l.filter(([, x]) => !x.ok).length;
-  const line = !pack.shots ? '' : j.all ? (pack.host ? `Everyone was right. ${pack.host} takes a shot!` : 'Everyone was right!') : losers === l.length ? 'Nobody got it. Shots for everyone!' : losers === 1 ? '1 team takes a shot' : `${losers} teams take a shot`;
+  const line = q.practice ? 'Practice round, no points' : !pack.shots ? '' : j.all ? (pack.host ? `Everyone was right. ${pack.host} takes a shot!` : 'Everyone was right!') : losers === l.length ? 'Nobody got it. Shots for everyone!' : losers === 1 ? '1 team takes a shot' : `${losers} teams take a shot`;
   // With a lot of teams, the ones that drink come first and the rest is counted.
   const show = l.length > 12 ? [...l].sort((a, b) => a[1].ok - b[1].ok).slice(0, 11) : l, more = l.length - show.length;
   const said = x => x.v === null ? 'No answer' : q.type === 'choice' ? q.options[x.v] : x.v;
-  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${show.map(([id, x], i) => `<button class="chip ${x.ok ? 'ok' : 'no'}" style="--i:${i}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(said(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}${more ? `<span class="rest">and ${more} more</span>` : ''}</div>`;
+  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${show.map(([id, x], i) => `<button class="chip ${x.ok ? 'ok' : 'no'}" style="--i:${i}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.slideQ || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(said(x))}</span>`}<i>${q.practice ? x.ok ? 'Right' : 'Wrong' : x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}${more ? `<span class="rest">and ${more} more</span>` : ''}</div>`;
 }
 // Any number of teams has to fit on the screen: more columns first, then smaller text.
 const fit = (n, one, two, room) => { const c = n <= one ? 1 : n <= two ? 2 : 3; return `style="columns:${c};--f:${(room / Math.ceil(n / c) / 2).toFixed(2)}"`; };
@@ -242,7 +245,7 @@ function lobby() { app.className = 'lobby';
     <section class="teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul ${fit(t.length, 8, 18, 36)}>${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
 }
 function board() { app.className = 'board'; const { list, host } = standings(), q = item(), won = {};
-  for (const x of questions()) if (x.round === q.round) { const j = judge(x); for (const id in j?.by) won[id] = (won[id] || 0) + j.by[id].pts; }
+  for (const x of counted()) if (x.round === q.round) { const j = judge(x); for (const id in j?.by) won[id] = (won[id] || 0) + j.by[id].pts; }
   app.innerHTML = `<section><p class="k">${esc(q.round ? 'After ' + q.round : 'So far')}</p><h1>Scoreboard</h1>${rows(list, won)}${drinks(host)}</section>`;
 }
 const shots = n => `${n} ${n === 1 ? 'shot' : 'shots'}`;
@@ -341,7 +344,7 @@ async function slidesFile(file) {
 }
 function home() {
   bar.hidden = true; document.body.dataset.ph = 'home'; theme(pack?.theme || { bg: '#ffffff', accent: '#c8102e' }); document.body.classList.remove('idle'); app.className = 'home';
-  const n = pack && questions().length, todo = pack && questions().filter(q => !isReady(q)).length;
+  const n = pack && counted().length, todo = pack && questions().filter(q => !isReady(q)).length;
   app.innerHTML = `<section>${pack ? `<h1>${esc(pack.title)}</h1><p class="sub">${n} ${n === 1 ? 'question' : 'questions'}${todo ? `, ${todo} still without an answer` : ''}</p>
       <div class="row"><button class="btn big" id="go">Open the lobby</button><label class="btn plain">Load slides (PDF)<input type="file" id="pdf" accept="application/pdf,.pdf"></label><button class="btn plain" id="ed">Edit quiz</button><button class="btn plain" id="dl">Save quiz file</button>`
     : '<h1>Quizmaster</h1><p class="sub">Load your quiz file to begin. It stays on this computer.</p><div class="row">'}<label class="btn ${pack ? 'plain' : 'big'}">Load quiz file<input type="file" id="f" accept=".json,application/json"></label>${pack ? '' : '<button class="btn plain" id="new">Make a new quiz</button><button class="btn plain" id="demo">Try the demo</button>'}</div></section>`;

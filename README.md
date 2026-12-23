@@ -22,6 +22,8 @@ The scoreboard appears after the last question of each round. After the last rou
 
 **Timer:** set it for the whole quiz or per question in Edit quiz: no timer (the default), start it yourself, or let it start after 3 seconds. Points then go from 800 to 500 in one minute.
 
+**Practice:** tick this for a question that should not count. No points, no shots.
+
 **Character:** add a cut-out picture in Edit quiz and it jumps into the screen when the answer is shown.
 
 ## Your own slides
@@ -30,6 +32,7 @@ Design the quiz in Google Slides, PowerPoint or Keynote, save it as a **PDF** an
 
 - Put a small label in the bottom left of a slide: `Q5` for question 5, `A5` for its answer, `VIDEO` for the slide with the video. Slides without a label are shown as they are, in order.
 - Keep the bottom 15% of question and answer slides empty. The timer and the results cover it, and the label too.
+- No slide with the answer? Then the answer is stamped on the slide with the question.
 - A PDF has no animations. Duplicate a slide to build it up step by step.
 - Changed something? Load the PDF again. Answers, songs and the video stay.
 
