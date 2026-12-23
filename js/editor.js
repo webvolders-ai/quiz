@@ -1,10 +1,9 @@
 import { $, $$, esc, uid } from './common.js';
-import { MOTIFS } from './knit.js';
 import { answerText, isReady } from './match.js';
 import { clean, shrink } from './store.js';
 
 let at = 0;
-export function openEditor(app, pack, { save, download, done, say, confirmBox }) {
+export function openEditor(app, pack, { save, download, pdf, done, say, confirmBox }) {
   let timer; const urls = [];
   const flush = async () => { clearTimeout(timer); try { await save(pack); } catch { say('Saving failed. The browser has no space left.'); } };
   const later = () => { clearTimeout(timer); timer = setTimeout(flush, 400); };
@@ -17,19 +16,22 @@ export function openEditor(app, pack, { save, download, done, say, confirmBox })
     app.innerHTML = `<aside class="label"><div class="row"><button class="btn" id="e-done">Done</button><button class="btn plain" id="e-dl">Save quiz file</button></div>
       <label>Quiz name<input id="p-title" value="${esc(pack.title)}" maxlength="80"></label><label>Name of the quizmaster<input id="p-host" value="${esc(pack.host)}" maxlength="40"></label>
       <label class="tick"><input type="checkbox" id="p-shots" ${pack.shots ? 'checked' : ''}>Show who takes a shot</label>
+      <div class="two"><label>Background<input type="color" id="p-bg" value="${pack.theme.bg}"></label><label>Accent<input type="color" id="p-ac" value="${pack.theme.accent}"></label></div>
+      <label class="btn plain">Load slides (PDF)<input type="file" id="e-pdf" accept="application/pdf,.pdf"></label>
       <ol id="list"></ol><div class="row"><button class="btn plain" id="e-q">Add question</button><button class="btn plain" id="e-s">Add slide</button></div></aside><section class="label" id="form"></section>`;
     $('#e-done').onclick = async () => { await flush(); urls.forEach(u => URL.revokeObjectURL(u)); done(); };
     $('#e-dl').onclick = async () => { await flush(); download(); };
     $('#p-title').oninput = e => { pack.title = e.target.value || 'Quiz'; later(); };
     $('#p-host').oninput = e => { pack.host = e.target.value.trim(); later(); };
     $('#p-shots').onchange = e => { pack.shots = e.target.checked; later(); };
-    const add = i => { const [n] = clean({ items: [i] }).items; at = pack.items.length ? at + 1 : 0; pack.items.splice(at, 0, n); later(); list(); form(); };
+    $('#p-bg').oninput = e => { pack.theme.bg = e.target.value; later(); }; $('#p-ac').oninput = e => { pack.theme.accent = e.target.value; later(); };
+    $('#e-pdf').onchange = async e => { if (!e.target.files[0]) return; await flush(); await pdf(e.target.files[0]); at = 0; frame(); };
+    const add = i => { const [n] = clean({ items: [i] }).items; if (n.kind === 'question') n.tag = Math.max(0, ...pack.items.map(x => x.tag || 0)) + 1; at = pack.items.length ? at + 1 : 0; pack.items.splice(at, 0, n); later(); list(); form(); };
     $('#e-q').onclick = () => add({ kind: 'question' }); $('#e-s').onclick = () => add({ kind: 'slide', title: 'New slide' });
     at = Math.min(at, Math.max(0, pack.items.length - 1)); list(); form();
   }
   function list() {
-    let n = 0;
-    $('#list').innerHTML = pack.items.map((i, k) => `<li><button data-k="${k}" class="${k === at ? 'on' : ''}"><b>${i.kind === 'question' ? ++n : ''}</b><span>${esc(name(i))}<small class="${isReady(i) ? '' : 'todo'}">${i.kind === 'slide' ? 'Slide' : isReady(i) ? esc(answerText(i)) : 'Needs an answer'}</small></span></button></li>`).join('');
+    $('#list').innerHTML = pack.items.map((i, k) => `<li><button data-k="${k}" class="${k === at ? 'on' : ''}"><b>${i.kind === 'question' ? 'Q' + i.tag : ''}</b><span>${esc(name(i))}<small class="${isReady(i) ? '' : 'todo'}">${i.kind === 'slide' ? 'Slide' : isReady(i) ? esc(answerText(i)) : 'Needs an answer'}</small></span></button></li>`).join('');
     $$('#list button').forEach(b => b.onclick = () => { at = Number(b.dataset.k); list(); form(); });
     $('#list .on')?.scrollIntoView({ block: 'nearest' });
   }
@@ -42,15 +44,15 @@ export function openEditor(app, pack, { save, download, done, say, confirmBox })
     const tools = `<div class="row tools"><button class="btn plain" data-m="-1" ${at ? '' : 'disabled'}>Move up</button><button class="btn plain" data-m="1" ${at < pack.items.length - 1 ? '' : 'disabled'}>Move down</button><button class="btn plain" id="copy">Duplicate</button><button class="btn plain" id="del">Delete</button></div>`;
     if (i.kind === 'slide') el.innerHTML = `<h1>Slide</h1>${tools}${val('title', 'Title', i.title)}${val('sub', 'Line below the title', i.sub)}
       <label>List, one line each. Every line appears with one click.<textarea data-l="list" rows="4">${esc(i.list.join('\n'))}</textarea></label><label class="tick"><input type="checkbox" data-c="numbered" ${i.numbered ? 'checked' : ''}>Number the list</label>
-      <div class="two"><label>Knitted picture<select data-s="motif">${Object.entries(MOTIFS).map(([k, t]) => `<option value="${k}" ${k === i.motif ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Colour<select data-s="ground"><option value="red">Red</option><option value="green" ${i.ground === 'green' ? 'selected' : ''}>Green</option></select></label></div>
-      <div class="two">${file('image', 'Photo', 'image/*', i)}${file('video', 'Video', 'video/*', i)}</div>`;
-    else el.innerHTML = `<h1>Question</h1>${tools}<label>Question<textarea data-v="text" rows="2">${esc(i.text)}</textarea></label>
+      <div class="two">${file('image', 'Photo', 'image/*', i)}${file('video', 'Video', 'video/*', i)}</div>${file('page', 'Your own slide', 'image/*', i)}`;
+    else el.innerHTML = `<h1>Question Q${i.tag}</h1>${tools}<label>Question<textarea data-v="text" rows="2">${esc(i.text)}</textarea></label>
       <label>Kind of answer<select data-s="type"><option value="typed">Teams type the answer</option><option value="choice" ${i.type === 'choice' ? 'selected' : ''}>Teams choose from options</option></select></label>
       ${i.type === 'choice' ? `<fieldset><legend>Options, select the right one</legend>${i.options.map((o, k) => `<div class="pick"><input type="radio" name="ok" value="${k}" ${k === i.correct ? 'checked' : ''} aria-label="Option ${k + 1} is right"><input data-o="${k}" value="${esc(o)}" maxlength="120" aria-label="Option ${k + 1}"></div>`).join('')}</fieldset>`
       : `<label>Right answers, one per line. The first one is shown on screen.<textarea data-l="accept" rows="5">${esc(i.accept.join('\n'))}</textarea></label><label class="tick"><input type="checkbox" data-c="strict" ${i.strict ? 'checked' : ''}>Do not accept typos</label>`}
       <div class="two">${val('time', 'Seconds to answer', i.time, 'type="number" min="5" max="300"')}<label class="tick"><input type="checkbox" data-c="double" ${i.double ? 'checked' : ''}>Double points</label></div>
       <div class="two">${file('image', 'Photo with the question', 'image/*', i)}${file('reveal', 'Photo with the answer', 'image/*', i)}</div>
       ${file('audio', 'Song or sound', 'audio/*', i)}${i.audio ? `<div class="two">${val('start', 'Start at second', i.start, 'type="number" min="0" step="0.1"')}${val('length', 'Play for seconds, 0 plays on', i.length, 'type="number" min="0" step="0.1"')}</div>` : ''}
+      <div class="two">${file('slideQ', `Your own slide with the question, label Q${i.tag}`, 'image/*', i)}${file('slideA', `Your own slide with the answer, label A${i.tag}`, 'image/*', i)}</div>
       ${val('note', 'Extra line with the answer', i.note)}`;
     const touch = () => { later(); list(); };
     $$('[data-v]', el).forEach(e => { e.oninput = () => { i[e.dataset.v] = e.type === 'number' ? Number(e.value) || 0 : e.value; touch(); }; if (e.dataset.v === 'time') e.onchange = () => { i.time = Math.min(300, Math.max(5, i.time || 20)); e.value = i.time; touch(); }; });
@@ -62,7 +64,7 @@ export function openEditor(app, pack, { save, download, done, say, confirmBox })
     $$('[data-f]', el).forEach(e => e.onchange = async () => { const f = e.files[0]; if (!f) return; const k = e.dataset.f; i[k] = f.type.startsWith('image/') ? await shrink(f) : new Blob([f], { type: f.type }); if (k === 'audio' && !i.length) i.length = 1; touch(); form(); });
     $$('[data-rm]', el).forEach(e => e.onclick = () => { i[e.dataset.rm] = null; touch(); form(); });
     $$('[data-m]', el).forEach(e => e.onclick = () => { const t = at + Number(e.dataset.m); [pack.items[at], pack.items[t]] = [pack.items[t], pack.items[at]]; at = t; touch(); form(); });
-    $('#copy').onclick = () => { pack.items.splice(at + 1, 0, { ...structuredClone(i), id: uid() }); at++; touch(); form(); };
+    $('#copy').onclick = () => { pack.items.splice(at + 1, 0, { ...structuredClone(i), id: uid(), ...(i.tag ? { tag: Math.max(...pack.items.map(x => x.tag || 0)) + 1, slideQ: null, slideA: null } : {}) }); at++; touch(); form(); };
     $('#del').onclick = () => confirmBox('Delete this?', name(i), 'Delete', () => { pack.items.splice(at, 1); at = Math.max(0, at - 1); touch(); form(); });
   }
   frame();

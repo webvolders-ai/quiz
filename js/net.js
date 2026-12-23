@@ -8,7 +8,7 @@ const BROKERS = test ? test.split(',') : ['wss://broker.emqx.io:8084/mqtt', 'wss
 export async function connect({ room, role, onMessage, onStatus }) {
   const enc = new TextEncoder(), dec = new TextDecoder();
   const base = await crypto.subtle.importKey('raw', enc.encode(room), 'PBKDF2', false, ['deriveBits']);
-  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('knitted-quiz-v1'), iterations: 200000 }, base, 384));
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('live-quiz-v1'), iterations: 200000 }, base, 384));
   const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const topic = 'kquiz/' + [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('');
   const pub = `${topic}/${role === 'host' ? 'h' : 'p'}`, sub = `${topic}/${role === 'host' ? 'p' : 'h'}`;

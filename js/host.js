@@ -1,20 +1,18 @@
-import { $, $$, esc, hash, roomCode, store } from './common.js';
-import { knit } from './knit.js';
+import { $, $$, esc, hash, ink, roomCode, store, theme } from './common.js';
 import { answerText, isCorrect, isReady } from './match.js';
 import { connect } from './net.js';
-import { demo, exportFile, importFile, loadPack, savePack } from './store.js';
+import { clean, demo, exportFile, importFile, loadPack, savePack } from './store.js';
 import { openEditor } from './editor.js';
+import { applySlides, readPdf } from './slides.js';
 
 const app = $('#app'), bar = $('#bar'), dlg = $('#dlg'), FRESH = 3000, GRACE = 1300;
-let pack = null, S = null, net = null, online = 0, seq = 0, look = null, urls = new Map(), audio = null, clipTimer, readyTimer, tickTimer, mute = !!store.get('quiz-mute');
+let pack = null, S = null, net = null, online = 0, seq = 0, urls = new Map(), audio = null, clipTimer, readyTimer, tickTimer, mute = !!store.get('quiz-mute');
 
 /* ---------- small helpers ---------- */
 const item = () => pack.items[S.pos];
 const questions = () => pack.items.filter(i => i.kind === 'question');
 const url = b => { if (!b) return ''; if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b); };
 const save = () => S && store.set('quiz-session', S);
-function paint(o) { look = o; knit($('#knit'), o); }
-let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => look && paint(look), 150); });
 const say = msg => { let t = $('#toast'); if (!t) { t = document.createElement('p'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 5000); };
 
 let ac;
@@ -57,7 +55,7 @@ function standings() {
 function publicState() {
   const it = item(), isQ = it?.kind === 'question' && !['lobby', 'end'].includes(S.ph), r = isQ && S.res[it.id], j = isQ && S.ph === 'reveal' ? judge(it) : null;
   const st = standings().list, qs = questions();
-  const s = { seq: seq = Math.max(seq + 1, Date.now()), ph: S.ph, host: pack.host, shots: pack.shots, removed: S.removed, teams: st.map(t => ({ p: t.pid, n: t.name, s: t.score, r: t.rank, sh: t.shots })) };
+  const s = { seq: seq = Math.max(seq + 1, Date.now()), ph: S.ph, host: pack.host, shots: pack.shots, theme: pack.theme, removed: S.removed, teams: st.map(t => ({ p: t.pid, n: t.name, s: t.score, r: t.rank, sh: t.shots })) };
   if (isQ) s.q = { id: it.id, round: r?.round || 0, n: qs.indexOf(it) + 1, of: qs.length, text: it.text, type: it.type, ...(it.type === 'choice' ? { options: opts(it) } : {}) };
   if (S.ph === 'open') { s.remain = Math.max(0, S.ends - Date.now()); s.answered = Object.keys(r.ans).map(id => S.teams[id]?.pid); }
   if (j) s.res = { answer: answerText(it), all: j.all, by: Object.fromEntries(Object.entries(j.by).map(([id, x]) => [S.teams[id].pid, x])) };
@@ -141,7 +139,7 @@ function again() { const id = item().id; S.res[id].done = false; go(S.pos); }
 
 /* ---------- screens ---------- */
 const media = (b, alt = '') => b ? `<div class="patch"><img src="${url(b)}" alt="${esc(alt)}"></div>` : '';
-function show() { save(); cast(); document.body.dataset.ph = S.ph; bar.hidden = false; draw(); controls(); }
+function show() { theme(pack.theme); save(); cast(); document.body.dataset.ph = S.ph; bar.hidden = false; draw(); controls(); }
 function refresh() { if (['lobby', 'reveal', 'board', 'end'].includes(S.ph)) draw(); count(); }
 function count() { const e = $('#count'); if (e && S.ph === 'open') { const r = S.res[item().id]; e.textContent = `${Object.keys(r.ans).length} of ${r.roster.length} answered`; } }
 
@@ -150,27 +148,39 @@ function draw() {
   if (S.ph === 'lobby') return lobby();
   if (S.ph === 'end') return podium();
   if (S.ph === 'slide') {
-    const big = it.image || it.video, m = !big && !it.list.length ? it.motif : '';
-    paint({ ground: it.ground, motif: m });
-    app.className = 'slide' + (m ? ' has-motif' : '') + (big ? ' has-media' : '');
+    if (it.page) {
+      app.className = 'stage-wrap';
+      return void (app.innerHTML = `<div class="stage"><img src="${url(it.page)}" alt="${esc(it.title)}">${it.video ? `<video src="${url(it.video)}" controls autoplay playsinline></video>` : ''}</div>`);
+    }
+    app.className = 'slide' + (it.image || it.video ? ' has-media' : '');
     const L = it.numbered ? 'ol' : 'ul';
-    app.innerHTML = (it.title || it.sub || it.list.length ? `<section class="label"><h1>${esc(it.title)}</h1>${it.sub ? `<p class="sub">${esc(it.sub)}</p>` : ''}${it.list.length ? `<${L}>${it.list.map((x, i) => `<li${i < S.step ? '' : ' class="wait"'}>${esc(x)}</li>`).join('')}</${L}>` : ''}</section>` : '')
+    app.innerHTML = (it.title || it.sub || it.list.length ? `<section><h1>${esc(it.title)}</h1>${it.sub ? `<p class="sub">${esc(it.sub)}</p>` : ''}${it.list.length ? `<${L}>${it.list.map((x, i) => `<li${i < S.step ? '' : ' class="wait"'}>${esc(x)}</li>`).join('')}</${L}>` : ''}</section>` : '')
       + (it.video ? `<div class="patch"><video src="${url(it.video)}" controls autoplay playsinline></video></div>` : media(it.image));
     return;
   }
   if (S.ph === 'board') return board();
   const qs = questions(), n = qs.indexOf(it) + 1, done = S.ph === 'reveal';
-  paint({ ground: 'green' });
+  const own = done ? it.slideA : it.slideQ;
+  if (own) {
+    const back = (done ? it.stripA : it.stripQ) || pack.theme.bg;
+    app.className = 'stage-wrap ' + S.ph;
+    app.innerHTML = `<div class="stage"><img src="${url(own)}" alt="${esc(done ? answerText(it) : it.text)}"><div class="strip" style="background:${back};color:${ink(back)}">${done ? results(it) : clock(it)}</div></div>`;
+    chipClicks(it); return count();
+  }
   const pic = done ? media(it.reveal || it.image) : media(it.image);
   app.className = 'question ' + S.ph + (pic ? ' pic' : '');
   let low = '';
   if (it.type === 'choice') low = `<div class="opts">${opts(it).map((o, i) => `<div class="opt o${i}${done ? o.i === it.correct ? ' right' : ' dim' : ''}">${S.ph === 'ready' ? '' : esc(o.t)}</div>`).join('')}</div>`;
   if (done) low += results(it);
-  app.innerHTML = `<header class="label"><p class="k">${done ? esc(it.text) : `Question ${n} of ${qs.length}${it.double ? ', double points' : ''}`}</p><h1>${esc(done ? answerText(it) || 'No answer filled in' : it.text)}</h1>${done && it.note ? `<p class="sub">${esc(it.note)}</p>` : ''}</header>
-    ${pic || (S.ph === 'open' && it.audio) ? `<div class="mid">${pic || '<p class="label listen">Listen</p>'}</div>` : ''}<div class="low">${low}</div>
-    ${done ? '' : `<div class="time"><div id="yarn"><i></i></div><b id="left">${it.time}</b><span id="count">${S.ph === 'ready' ? 'Get ready' : ''}</span></div>`}`;
-  if (done) $$('.chip').forEach(b => b.onclick = () => { const r = S.res[it.id], j = judge(it); (r.over ||= {})[b.dataset.id] = !j.by[b.dataset.id].ok; show(); });
+  app.innerHTML = `<header><p class="k">${done ? esc(it.text) : `Question ${n} of ${qs.length}${it.double ? ', double points' : ''}`}</p><h1>${esc(done ? answerText(it) || 'No answer filled in' : it.text)}</h1>${done && it.note ? `<p class="sub">${esc(it.note)}</p>` : ''}</header>
+    ${pic || (S.ph === 'open' && it.audio) ? `<div class="mid">${pic || '<p class="listen">Listen</p>'}</div>` : ''}<div class="low">${low}</div>
+    ${done ? '' : clock(it)}`;
+  chipClicks(it);
   count();
+}
+const clock = q => `<div class="time"><div id="yarn"><i></i></div><b id="left">${q.time}</b><span id="count">${S.ph === 'ready' ? 'Get ready' : ''}</span></div>`;
+function chipClicks(it) {
+  $$('.chip').forEach(b => b.onclick = () => { const r = S.res[it.id], j = judge(it); (r.over ||= {})[b.dataset.id] = !j.by[b.dataset.id].ok; show(); });
 }
 function results(q) {
   const j = judge(q), l = Object.entries(j.by).sort((a, b) => b[1].pts - a[1].pts);
@@ -178,26 +188,23 @@ function results(q) {
   const losers = l.filter(([, x]) => !x.ok).length;
   const line = !pack.shots ? '' : j.all ? (pack.host ? `Everyone was right. ${pack.host} takes a shot!` : 'Everyone was right!') : losers === l.length ? 'Nobody got it. Shots for everyone!' : losers === 1 ? '1 team takes a shot' : `${losers} teams take a shot`;
   const say = x => x.v === null ? 'No answer' : q.type === 'choice' ? q.options[x.v] : x.v;
-  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${l.map(([id, x]) => `<button class="chip ${x.ok ? 'ok' : 'no'}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(say(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}</div>`;
+  return `${line ? `<p class="line">${esc(line)}</p>` : ''}<div class="chips${l.length > 6 ? ' many' : ''}">${l.map(([id, x]) => `<button class="chip ${x.ok ? 'ok' : 'no'}" data-id="${id}" title="Click to change right or wrong"><b>${esc(S.teams[id].name)}</b>${x.ok && (q.slideA || q.type === 'choice' || l.length > 6) ? '' : `<span>${esc(say(x))}</span>`}<i>${x.ok ? '+' + x.pts : pack.shots ? 'Shot' : 'Wrong'}</i></button>`).join('')}</div>`;
 }
 const joinUrl = () => { const u = new URL('index.html', location.href); u.search = '?r=' + S.room; const b = new URLSearchParams(location.search).get('broker'); if (b) u.searchParams.set('broker', b); return u.href; };
-function lobby() {
-  paint({ ground: 'red' }); app.className = 'lobby';
+function lobby() { app.className = 'lobby';
   const qr = window.qrcode(0, 'M'); qr.addData(joinUrl()); qr.make();
   const t = Object.values(S.teams), todo = questions().filter(q => !isReady(q)).length;
-  app.innerHTML = `<section class="label join"><h1>${esc(pack.title)}</h1><div class="qr">${qr.createSvgTag({ scalable: true, margin: 0 })}</div><p>Scan to join, or go to <b>${esc(new URL('.', location.href).href.replace(/^https?:\/\/|\/$/g, ''))}</b></p><p class="code">${S.room}</p></section>
-    <section class="label teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul class="${t.length > 8 ? 'two' : ''}">${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
+  app.innerHTML = `<section class="join"><h1>${esc(pack.title)}</h1><div class="qr">${qr.createSvgTag({ scalable: true, margin: 0 })}</div><p>Scan to join, or go to <b>${esc(new URL('.', location.href).href.replace(/^https?:\/\/|\/$/g, ''))}</b></p><p class="code">${S.room}</p></section>
+    <section class="teams"><h2>${t.length ? `${t.length} ${t.length === 1 ? 'team' : 'teams'}` : 'The teams'}</h2>${t.length ? `<ul class="${t.length > 8 ? 'two' : ''}">${t.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : '<p>Nobody has joined yet. One phone per team.</p>'}${todo ? `<p class="warn">${todo} ${todo === 1 ? 'question has' : 'questions have'} no answer yet. Open Edit quiz.</p>` : ''}</section>`;
 }
-function board() {
-  paint({ ground: 'red' }); app.className = 'board'; const { list, host } = standings();
-  app.innerHTML = `<section class="label"><h1>Scoreboard</h1>${rows(list)}${pack.shots && pack.host && host ? `<p class="sub">${esc(pack.host)}: ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>`;
+function board() { app.className = 'board'; const { list, host } = standings();
+  app.innerHTML = `<section><h1>Scoreboard</h1>${rows(list)}${pack.shots && pack.host && host ? `<p class="sub">${esc(pack.host)}: ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>`;
 }
 const rows = l => l.length ? `<ol class="rank ${l.length > 7 ? 'two' : ''}">${l.map(t => `<li><i>${t.rank}</i><b>${esc(t.name)}</b>${pack.shots ? `<span>${t.shots} ${t.shots === 1 ? 'shot' : 'shots'}</span>` : ''}<em>${t.score}</em></li>`).join('')}</ol>` : '<p>No teams yet.</p>';
-function podium() {
-  paint({ ground: 'red' }); app.className = 'podium'; const { list, host } = standings(), top = list.slice(0, 3), rest = list.slice(3);
-  app.innerHTML = `<section class="label"><h1>${top[0] ? esc(list.filter(t => t.rank === 1).map(t => t.name).join(' and ')) + (list.filter(t => t.rank === 1).length > 1 ? ' win!' : ' wins!') : 'The end'}</h1></section>
+function podium() { app.className = 'podium'; const { list, host } = standings(), top = list.slice(0, 3), rest = list.slice(3);
+  app.innerHTML = `<section><h1>${top[0] ? esc(list.filter(t => t.rank === 1).map(t => t.name).join(' and ')) + (list.filter(t => t.rank === 1).length > 1 ? ' win!' : ' wins!') : 'The end'}</h1></section>
     <div class="steps">${[1, 0, 2].map(i => top[i] ? `<div class="step s${i}"><b>${esc(top[i].name)}</b><div><i>${top[i].rank}</i><em>${top[i].score}</em></div></div>` : '').join('')}</div>
-    ${rest.length || (pack.shots && host && pack.host) ? `<section class="label rest">${rest.length ? rows(rest) : ''}${pack.shots && host && pack.host ? `<p class="sub">${esc(pack.host)} took ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>` : ''}`;
+    ${rest.length || (pack.shots && host && pack.host) ? `<section class="rest">${rest.length ? rows(rest) : ''}${pack.shots && host && pack.host ? `<p class="sub">${esc(pack.host)} took ${host} ${host === 1 ? 'shot' : 'shots'}</p>` : ''}</section>` : ''}`;
 }
 
 /* ---------- quizmaster controls ---------- */
@@ -248,22 +255,37 @@ async function live(session) {
   if (session && !['lobby', 'end', 'board'].includes(S.ph)) { const step = S.step; go(Math.min(S.pos, pack.items.length)); if (S.ph === 'slide' && step) { S.step = step; show(); } } else show();
 }
 function edit() {
-  bar.hidden = true; document.body.dataset.ph = 'edit'; paint({ ground: 'green' });
-  openEditor(app, pack, { save: savePack, download, done: () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); S ? show() : home(); }, say, confirmBox });
+  bar.hidden = true; document.body.dataset.ph = 'edit'; theme({ bg: '#ffffff', accent: '#c8102e' });
+  openEditor(app, pack, { save: savePack, download, pdf: slidesFile, done: () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); S ? show() : home(); }, say, confirmBox });
 }
 async function download() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(await exportFile(pack));
   a.download = (pack.title.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') || 'quiz') + '.quiz.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
+async function slidesFile(file) {
+  dlg.innerHTML = '<h2>Reading your slides</h2><p id="pg">One moment</p>'; dlg.showModal(); dlg.oncancel = e => e.preventDefault();
+  try {
+    const pages = await readPdf(file, (i, n) => $('#pg').textContent = `Slide ${i} of ${n}`), r = applySlides(pack, pages); pack = Object.assign(pack, clean(pack)); await savePack(pack);
+    const tags = (l, k) => l.map(n => k + n).join(', '), li = [];
+    li.push(`${r.linked} of ${questions().length} questions have their own slide. ${r.slides} other slides.`);
+    if (r.filled.length) li.push(`Answer taken from the slide: ${tags(r.filled, 'A')}. Check these in Edit quiz.`);
+    if (r.noQ.length) li.push(`No slide found for ${tags(r.noQ, 'Q')}. These use the plain layout.`);
+    if (r.noA.length) li.push(`No answer slide found for ${tags(r.noA, 'A')}.`);
+    if (r.unknown.length) li.push(`These labels match no question: ${r.unknown.join(', ')}.`);
+    const todo = questions().filter(q => !isReady(q)).map(q => q.tag); if (todo.length) li.push(`Still without an answer: ${tags(todo, 'Q')}.`);
+    dlg.oncancel = null; dlg.innerHTML = `<h2>Slides loaded</h2><ul class="notes">${li.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="btn" id="n">OK</button></div>`;
+  } catch (e) { console.error(e); dlg.oncancel = null; dlg.innerHTML = `<h2>That did not work</h2><p>${esc(e.message)}</p><div class="row"><button class="btn" id="n">Close</button></div>`; }
+  await new Promise(ok => { dlg.onclose = () => { dlg.onclose = null; ok(); }; $('#n').onclick = () => dlg.close(); });
+}
 function home() {
-  bar.hidden = true; document.body.dataset.ph = 'home'; document.body.classList.remove('idle'); paint({ ground: 'red', motif: 'pighat' }); app.className = 'home';
+  bar.hidden = true; document.body.dataset.ph = 'home'; theme(pack?.theme || { bg: '#ffffff', accent: '#c8102e' }); document.body.classList.remove('idle'); app.className = 'home';
   const n = pack && questions().length, todo = pack && questions().filter(q => !isReady(q)).length;
-  app.innerHTML = `<section class="label">${pack ? `<h1>${esc(pack.title)}</h1><p class="sub">${n} ${n === 1 ? 'question' : 'questions'}${todo ? `, ${todo} still without an answer` : ''}</p>
-      <div class="row"><button class="btn big" id="go">Open the lobby</button><button class="btn plain" id="ed">Edit quiz</button><button class="btn plain" id="dl">Save quiz file</button>`
+  app.innerHTML = `<section>${pack ? `<h1>${esc(pack.title)}</h1><p class="sub">${n} ${n === 1 ? 'question' : 'questions'}${todo ? `, ${todo} still without an answer` : ''}</p>
+      <div class="row"><button class="btn big" id="go">Open the lobby</button><label class="btn plain">Load slides (PDF)<input type="file" id="pdf" accept="application/pdf,.pdf"></label><button class="btn plain" id="ed">Edit quiz</button><button class="btn plain" id="dl">Save quiz file</button>`
     : '<h1>Quizmaster</h1><p class="sub">Load your quiz file to begin. It stays on this computer.</p><div class="row">'}<label class="btn ${pack ? 'plain' : 'big'}">Load quiz file<input type="file" id="f" accept=".json,application/json"></label>${pack ? '' : '<button class="btn plain" id="new">Make a new quiz</button><button class="btn plain" id="demo">Try the demo</button>'}</div></section>`;
   const use = async p => { pack = p; await savePack(p); home(); };
   $('#f').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await use(await importFile(f)); } catch (x) { say(x.message); } };
-  if (pack) { $('#go').onclick = () => live(); $('#ed').onclick = edit; $('#dl').onclick = download; }
+  if (pack) { $('#go').onclick = () => live(); $('#ed').onclick = edit; $('#dl').onclick = download; $('#pdf').onchange = async e => { if (e.target.files[0]) { await slidesFile(e.target.files[0]); home(); } }; }
   else { $('#demo').onclick = () => use(demo()); $('#new').onclick = async () => { await use({ ...demo(), id: roomCode(), title: 'My quiz', items: [] }); edit(); }; }
 }
 (async () => {

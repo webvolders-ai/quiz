@@ -1,3 +1,5 @@
 # Quiz files hold your own photos and answers. Keep them out of a public repo.
 *.quiz.json
 node_modules/
+*.pdf
+*.pptx

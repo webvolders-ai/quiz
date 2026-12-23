@@ -5,7 +5,7 @@ A live quiz for a room full of friends. The questions are on the big screen, eve
 - **Play:** open the site, or scan the QR code on the big screen
 - **Host:** open `host.html` on the laptop that is connected to the TV
 
-No accounts, no player limit and no question limit. Teams type their answer or choose from options. Questions can have a photo, a second photo with the answer, and a song that plays for a set number of seconds. Slides can have a video.
+No accounts, no player limit and no question limit. Teams type their answer or choose from options. Questions can have a photo, a second photo with the answer, and a song that plays for a set number of seconds. Slides can have a video, and you can use slides you made yourself.
 
 ## Hosting
 
@@ -16,9 +16,20 @@ No accounts, no player limit and no question limit. Teams type their answer or c
 
 If the laptop refreshes, the quiz continues where it was. Phones reconnect by themselves.
 
+## Your own slides
+
+Design the quiz in Google Slides, PowerPoint or Keynote, save it as a **PDF** and press **Load slides (PDF)**.
+
+- Put a small label in the bottom left of a slide: `Q5` for question 5, `A5` for its answer, `VIDEO` for the slide with the video. Slides without a label are shown as they are, in order.
+- Keep the bottom 15% of question and answer slides empty. The timer and the results cover it, and the label too.
+- A PDF has no animations. Duplicate a slide to build it up step by step.
+- Changed something? Load the PDF again. Answers, songs and the video stay.
+
 ## Your quiz stays private
 
 Questions, answers, photos and songs are kept in the host's browser and in the `.quiz.json` file you save. **Do not add that file to this repository if it is public.** `.gitignore` already skips it.
+
+`.gitignore` skips PDF and PowerPoint files as well.
 
 Phones and laptop talk through two free public MQTT servers (EMQX and HiveMQ), encrypted with a key made from the room code. Only team names, question text and answers go through them. Photos and songs never leave the laptop.
 
@@ -32,4 +43,4 @@ It is plain HTML, CSS and JavaScript, so there is no build step. For GitHub Page
 
 ## Credits
 
-[MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) and the [Poppins](https://fonts.google.com/specimen/Poppins) font (SIL Open Font License).
+[MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT), [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) and the [Poppins](https://fonts.google.com/specimen/Poppins) font (SIL Open Font License).
