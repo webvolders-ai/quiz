@@ -2,6 +2,8 @@
 import { $$, esc } from './common.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const show = x => typeof x === 'string' ? esc(x) : `<img src="${x.src}" alt="${esc(x.who)}"${x.who ? ' class="head"' : ''}>`;
 let run = 0, busy = false;
 export const spinning = () => busy;
 export const stopSpin = () => { run++; busy = false; };
@@ -15,25 +17,26 @@ export function drawTeams(app, { teams, step, face, faces = [], spin, beep, land
     return;
   }
   if (!step) { app.innerHTML = `<h1>Who is in your team?</h1><p class="sub">${teams.length} teams. Nobody is safe.</p>${lineup(teams, 0)}`; return; }
-  const team = teams[step - 1], go = spin && !calm();
-  app.innerHTML = `<h1>Team ${step}</h1><div class="reels" style="--n:${team.length}">${team.map(n => `<div class="reel${go ? '' : ' stop'}"><div>${go ? '' : `<p>${esc(n)}</p>`}</div></div>`).join('')}</div>${lineup(teams, go ? step - 1 : step)}`;
-  if (go) play(app, { teams, step, team, face, faces, beep, landed });
+  const one = n => faces.find(f => same(n, f.who)) || n; // somebody with a photo is only a head, never a name
+  const team = teams[step - 1].map(one), go = spin && !calm();
+  app.innerHTML = `<h1>Team ${step}</h1><div class="reels" style="--n:${team.length}">${team.map(n => `<div class="reel${go ? '' : ' stop'}"><div>${go ? '' : `<p class="hit">${show(n)}</p>`}</div></div>`).join('')}</div>${lineup(teams, go ? step - 1 : step)}`;
+  if (go) play(app, { teams, step, team, one, face, faces, beep, landed });
 }
 
-function play(app, { teams, step, team, face, faces, beep, landed }) {
-  const me = ++run, left = teams.slice(step - 1).flat(), t0 = performance.now(); busy = true;
+function play(app, { teams, step, team, one, face, faces, beep, landed }) {
+  const me = ++run, left = teams.slice(step - 1).flat().map(one), t0 = performance.now(); busy = true;
   // Sometimes the last reel seems to stop at a face, and then slips to the real name.
-  // Faces of people who already have a team are gone. A face of somebody without a team stays as a joke.
-  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase(), all = teams.flat();
-  const FACE = face && { src: face, who: '' }, crowd = faces.filter(f => left.some(n => same(n, f.who)) || !all.some(n => same(n, f.who))), pics = FACE ? [...crowd, FACE] : crowd;
-  const others = crowd.filter(f => !team.some(n => same(n, f.who)));
+  // Who already has a team is gone from the reels. A face of somebody without a team stays as a joke.
+  const all = teams.flat(), jokes = faces.filter(f => !all.some(n => same(n, f.who)));
+  const FACE = face && { src: face, who: '' }, bag = [...left, ...jokes, ...(FACE ? [FACE] : [])];
+  const others = bag.filter(x => x.who && !team.includes(x));
   const fake = step % 3 === 2 || step === teams.length ? FACE : step % 3 === 0 ? others[Math.floor(Math.random() * others.length)] : null;
   const reels = $$('.reel', app).map((el, k) => {
-    const slip = fake && k === team.length - 1, n = 24 + 16 * k, bag = [...left, ...pics], l = [];
+    const slip = fake && k === team.length - 1, n = 24 + 16 * k, l = [];
     while (l.length < n) { const last = l.at(-1), rest = bag.filter(x => x !== last && (l.length < n - 2 || x !== team[k])); l.push(rest.length ? rest[Math.floor(Math.random() * rest.length)] : bag[0]); }
-    if (slip) { l[n - 1] = fake; if (l[n - 2] === fake) l[n - 2] = left.find(x => x !== team[k]) || left[0]; }
+    if (slip) { l[n - 1] = fake; if (l[n - 2] === fake) l[n - 2] = bag.find(x => x !== fake && x !== team[k]) || bag[0]; }
     l.push(team[k], ...(left.length > 1 ? [left.find(x => x !== team[k])] : []));
-    el.firstChild.innerHTML = l.map(x => `<p>${x.src ? `<img src="${x.src}" alt=""${x === FACE ? '' : ' class="head"'}>` : esc(x)}</p>`).join('');
+    el.firstChild.innerHTML = l.map(x => `<p>${show(x)}</p>`).join('');
     return { el, n, slip, at: -1, long: 2600 + 2300 * k, done: false };
   });
   const place = (r, t) => { // how many names have gone by after t milliseconds
