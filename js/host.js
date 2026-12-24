@@ -203,7 +203,7 @@ function count() { const e = $('#count'); if (!e || !['open', 'closed'].includes
 
 function draw() {
   const it = item(); document.body.style.background = '';
-  if (S.ph === 'teams') return drawTeams(app, { teams: pack.teams, step: S.step, face: url(pack.mascot), spin, beep, landed: landed });
+  if (S.ph === 'teams') return drawTeams(app, { teams: pack.teams, step: S.step, face: url(pack.mascot), faces: pack.faces.map(f => ({ who: f.name, src: url(f.image) })), spin, beep, landed: landed });
   if (S.ph === 'lobby') return lobby();
   if (S.ph === 'end') return podium();
   if (S.ph === 'slide') {
@@ -412,5 +412,5 @@ function home() {
   else { $('#demo').onclick = () => use(demo()); $('#new').onclick = async () => { await use({ ...demo(), id: roomCode(), title: 'My quiz', items: [] }); edit(); }; }
 }
 (async () => {
-  pack = await loadPack(); if (pack) pack.teams ||= []; home();
+  pack = await loadPack(); if (pack) { pack.teams ||= []; pack.faces ||= []; } home();
 })();

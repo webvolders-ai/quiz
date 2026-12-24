@@ -125,13 +125,13 @@ dialog { border: 0; border-radius: 12px; padding: 28px; background: #fff; color:
 .pal { align-items: center; } .pal img { height: 64px; }
 
 /* ---------- team reveal ---------- */
-.draw { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; text-align: center; gap: calc(var(--u) * 2.4); --row: calc(var(--u) * 9); }
+.draw { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; text-align: center; gap: calc(var(--u) * 2.2); --row: calc(var(--u) * 11); }
 .draw h1 { font-size: calc(var(--u) * 7); } .draw .sub { font-size: calc(var(--u) * 3); margin: 0; }
 .reels { display: flex; justify-content: center; gap: calc(var(--u) * 2); width: 100%; }
 .reel { position: relative; flex: 0 1 calc(var(--u) * 36); min-width: 0; height: calc(var(--row) * 2); overflow: hidden; border-radius: 14px; background: var(--ac); color: var(--acfg); }
 .reel > div { position: absolute; inset: calc(var(--row) * .5) 0 auto; will-change: transform; }
 .reel p { height: var(--row); display: grid; place-items: center; font-weight: 700; font-size: calc(var(--u) * 5.4); letter-spacing: -.02em; white-space: nowrap; line-height: 1; } .reels[style*="--n:3"] p { font-size: calc(var(--u) * 4.8); } .reels[style*="--n:4"] p, .reels[style*="--n:5"] p, .reels[style*="--n:6"] p { font-size: calc(var(--u) * 2.6); }
-.reel img { height: calc(var(--row) * .98); width: calc(var(--row) * 1.25); object-fit: cover; object-position: 50% 0; }
+.reel img { height: calc(var(--row) * .98); width: calc(var(--row) * 1.25); object-fit: cover; object-position: 50% 0; } .reel img.head { width: auto; max-width: calc(var(--u) * 26); object-fit: contain; }
 .reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--ac), transparent 32% 68%, var(--ac)); pointer-events: none; }
 .reel.stop { animation: land .45s ease-out; } .reel.stop p { visibility: hidden; } .reel.stop p.hit, .reel.stop p:only-child { visibility: visible; } @keyframes land { 35% { transform: scale(1.07); } }
 .lineup { list-style: none; width: 100%; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: calc(var(--u) * 1); }

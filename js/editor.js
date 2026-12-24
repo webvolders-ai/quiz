@@ -17,6 +17,7 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
       <label>Quiz name<input id="p-title" value="${esc(pack.title)}" maxlength="80"></label><label>Name of the quizmaster<input id="p-host" value="${esc(pack.host)}" maxlength="40"></label>
       <label class="tick"><input type="checkbox" id="p-shots" ${pack.shots ? 'checked' : ''}>Show who takes a shot</label>
       <label>Teams to reveal before the lobby. One team per line, names with a comma.<textarea id="p-teams" rows="4">${esc(pack.teams.map(t => t.join(', ')).join('\n'))}</textarea></label>
+      <div class="row pal">${pack.faces.map(f => `<img src="${src(f.image)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('')}<label class="btn plain">Add faces to the team reveal<input type="file" id="p-faces" accept="image/*" multiple></label>${pack.faces.length ? '<button class="btn plain" id="p-nofaces">Remove faces</button>' : ''}</div>
       <div class="two"><label>Background<input type="color" id="p-bg" value="${pack.theme.bg}"></label><label>Accent<input type="color" id="p-ac" value="${pack.theme.accent}"></label></div>
       <label>Timer<select id="p-clock">${Object.entries(CLOCKS).map(([k, t]) => `<option value="${k}" ${k === pack.clock ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="row pal">${pack.mascot ? `<img src="${src(pack.mascot)}" alt="">` : ''}<label class="btn plain">${pack.mascot ? 'Replace character' : 'Add a character'}<input type="file" id="p-mascot" accept="image/*"></label>${pack.mascot ? '<button class="btn plain" id="p-nomascot">Remove</button>' : ''}</div>
@@ -29,6 +30,8 @@ export function openEditor(app, pack, { save, download, pdf, done, say, confirmB
     $('#p-teams').oninput = e => { pack.teams = crews(e.target.value); later(); };
     $('#p-shots').onchange = e => { pack.shots = e.target.checked; later(); };
     $('#p-clock').onchange = e => { pack.clock = e.target.value; later(); form(); };
+    $('#p-faces').onchange = async e => { for (const f of e.target.files) pack.faces.push({ name: f.name.replace(/\.[^.]+$/, '').slice(0, 24), image: await shrink(f) }); later(); frame(); };
+    if (pack.faces.length) $('#p-nofaces').onclick = () => { pack.faces = []; later(); frame(); };
     $('#p-mascot').onchange = async e => { if (e.target.files[0]) { pack.mascot = await shrink(e.target.files[0]); later(); frame(); } };
     if (pack.mascot) $('#p-nomascot').onclick = () => { pack.mascot = null; later(); frame(); };
     $('#p-bg').oninput = e => { pack.theme.bg = e.target.value; later(); }; $('#p-ac').oninput = e => { pack.theme.accent = e.target.value; later(); };

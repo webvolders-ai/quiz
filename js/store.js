@@ -25,6 +25,7 @@ export function clean(p) {
   const tag = i => { if (Number(i.tag)) return Number(i.tag); do free++; while (used.has(free)); return free; };
   return {
     id: text(p.id, 40) || uid(), title: text(p.title, 80) || 'Quiz', host: text(p.host, 40), shots: p.shots !== false, theme: { bg: color(p.theme?.bg, '#ffffff'), accent: color(p.theme?.accent, '#c8102e') }, clock: CLOCKS[p.clock] ? p.clock : 'none', mascot: p.mascot instanceof Blob ? p.mascot : null,
+    faces: (Array.isArray(p.faces) ? p.faces : []).filter(f => f?.image instanceof Blob).slice(0, 40).map(f => ({ name: text(f.name, 24), image: f.image })), // heads on the reels of the team reveal
     teams: crews(Array.isArray(p.teams) ? p.teams.map(t => Array.isArray(t) ? t.join(',') : '').join('\n') : ''),
     items: p.items.map(i => {
       const m = Object.fromEntries(MEDIA.map(k => [k, i[k] instanceof Blob ? i[k] : null]));
@@ -40,13 +41,14 @@ export async function importFile(file) {
   const blob = async v => typeof v === 'string' && v.startsWith('data:') ? (await fetch(v)).blob() : null;
   for (const i of p.items || []) for (const k of MEDIA) i[k] = await blob(i[k]);
   p.mascot = await blob(p.mascot);
+  p.faces = await Promise.all((Array.isArray(p.faces) ? p.faces : []).map(async f => ({ name: f?.name, image: await blob(f?.image) })));
   return clean(p);
 }
 const dataUrl = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
 export async function exportFile(p) {
   const items = [];
   for (const i of p.items) { const o = { ...i }; for (const k of MEDIA) if (o[k]) o[k] = await dataUrl(o[k]); else delete o[k]; items.push(o); }
-  return new Blob([JSON.stringify({ ...p, mascot: p.mascot ? await dataUrl(p.mascot) : null, items })], { type: 'application/json' });
+  return new Blob([JSON.stringify({ ...p, mascot: p.mascot ? await dataUrl(p.mascot) : null, faces: await Promise.all((p.faces || []).map(async f => ({ name: f.name, image: await dataUrl(f.image) }))), items })], { type: 'application/json' });
 }
 // Phone photos are far bigger than a TV needs.
 export async function shrink(file) {
