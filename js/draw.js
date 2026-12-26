@@ -16,7 +16,7 @@ export function drawTeams(app, { teams, step, face, faces = [], spin, beep, land
     app.innerHTML = `<h1>The teams</h1><ol class="crews" style="--c:${teams.length <= 4 ? 2 : teams.length <= 9 ? 3 : 4}">${teams.map((t, i) => `<li style="--i:${i}"><i>${i + 1}</i><p>${t.map(n => `<b>${esc(n)}</b>`).join('')}</p></li>`).join('')}</ol>`;
     return;
   }
-  if (!step) { app.innerHTML = `<h1>Who is in your team?</h1><p class="sub">${teams.length} teams. Nobody is safe.</p>${lineup(teams, 0)}`; return; }
+  if (!step) { app.innerHTML = `<h1>Who is in your team?</h1><p class="sub">${teams.length} teams</p>${lineup(teams, 0)}`; return; }
   const one = n => faces.find(f => same(n, f.who)) || n; // somebody with a photo is only a head, never a name
   const team = teams[step - 1].map(one), go = spin && !calm();
   app.innerHTML = `<h1>Team ${step}</h1><div class="reels" style="--n:${team.length}">${team.map(n => `<div class="reel${go ? '' : ' stop'}"><div>${go ? '' : `<p class="hit">${show(n)}</p>`}</div></div>`).join('')}</div>${lineup(teams, go ? step - 1 : step)}`;
